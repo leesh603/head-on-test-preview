@@ -1,3 +1,4 @@
+import {drawCombatSprite} from './combat-sprite-draw.js';
 import {warmRaster} from './raster-warm.js';
 import {materialArtReady,materialAtlas} from './combat-material-art.js';
 import {bombFallPose} from './bomb-sprites.js?v=bomb20&perf=1029';
@@ -57,14 +58,14 @@ export function fxsDraw(c, key, x, y, w, h = w, angle = 0, alpha = 1) {
     // Unrotated sprite: no transform at all.
     c.globalAlpha = a0 * Math.max(0, Math.min(1, Number.isFinite(alpha) ? alpha : 1)); c.imageSmoothingEnabled = true;
     if (contain.has(k)) { const f = Math.min(w / r[2], h / r[3]); w = r[2] * f; h = r[3] * f; }
-    c.drawImage(atlas, r[0], r[1], r[2], r[3], x - w / 2, y - h / 2, w, h);
+    drawCombatSprite(c,k.startsWith('tracer')?'projectile':'fx',atlas,r[0], r[1], r[2], r[3], x - w / 2, y - h / 2, w, h);
     c.globalAlpha = a0; c.imageSmoothingEnabled = s0; return true;
   }
   c.translate(x, y); c.rotate(angle);
   c.globalAlpha = a0 * Math.max(0, Math.min(1, Number.isFinite(alpha) ? alpha : 1));
   c.imageSmoothingEnabled = true;
   if (contain.has(k)) { const f = Math.min(w / r[2], h / r[3]); w = r[2] * f; h = r[3] * f; }
-  c.drawImage(atlas, r[0], r[1], r[2], r[3], -w / 2, -h / 2, w, h);
+  drawCombatSprite(c,k.startsWith('tracer')?'projectile':'fx',atlas,r[0], r[1], r[2], r[3], -w / 2, -h / 2, w, h);
   c.rotate(-angle); c.translate(-x, -y); c.globalAlpha = a0; c.imageSmoothingEnabled = s0; return true;
 }
 
@@ -101,8 +102,8 @@ export function fxsTint(c, key, color, x, y, w, h = w, angle = 0, alpha = 1) {
   if (contain.has(resolve(key))) { const f = Math.min(w / cv.width, h / cv.height); w = cv.width * f; h = cv.height * f; }
   // This 96x24 cell stores the painted needle inside x=10..92,y=8..16.
   // Crop its transparent padding so a thin 2–3px round still has a visible core.
-  if(resolve(key)==='tracerCore')c.drawImage(cv,10,8,82,8,-w/2,-h/2,w,h);
-  else c.drawImage(cv, -w / 2, -h / 2, w, h); c.restore(); return true;
+  if(resolve(key)==='tracerCore')drawCombatSprite(c,'projectile',cv,10,8,82,8,-w/2,-h/2,w,h);
+  else drawCombatSprite(c,resolve(key).startsWith('tracer')?'projectile':'fx',cv,-w/2,-h/2,w,h); c.restore(); return true;
 }
 
 // ---- hooks used by the preview edits -------------------------------------
@@ -258,7 +259,7 @@ function drawBoom(c, r, x, y, age) {
   // flipbook
   c.save(); c.translate(wind, -rise); c.rotate(r.rot + age * .05); c.imageSmoothingEnabled = true;
   const thin = age > fire ? 1 - .38 * Math.min(1, (age - fire) / (T * .5)) : 1;
-  const draw = (j, a) => { const rc = BOOM.rects[r.fam + Math.min(n - 1, j)]; if (!rc || a <= 0) return; c.globalAlpha = a * fade * thin; c.drawImage(BOOM.atlas, rc[0], rc[1], rc[2], rc[3], -d / 2, -d / 2, d, d); };
+  const draw = (j, a) => { const rc = BOOM.rects[r.fam + Math.min(n - 1, j)]; if (!rc || a <= 0) return; c.globalAlpha = a * fade * thin; drawCombatSprite(c,'fx',BOOM.atlas, rc[0], rc[1], rc[2], rc[3], -d / 2, -d / 2, d, d); };
   draw(i, 1); if (i < n - 1) draw(i + 1, u);
   c.restore();
   for (let k = 0; k < nFrag; k++) frag(k + 11, true); // trails skip the core so the fireball stays clean
@@ -329,7 +330,7 @@ export function drawFuelPocket(c,x,y,width,progress,angle,alpha){
  if(!FUEL.atlas)return false;
  const frame=progress<.13?0:progress<.48?1:progress<.77?2:3,scale=width/448;
  c.save();c.translate(x,y);c.rotate(angle);c.globalAlpha*=alpha;
- c.drawImage(FUEL.atlas,(frame%2)*448,Math.floor(frame/2)*256,448,256,
+ drawCombatSprite(c,'fx',FUEL.atlas,(frame%2)*448,Math.floor(frame/2)*256,448,256,
   -211*scale,-128*scale,width,256*scale);
  c.restore();return true;
 }
@@ -387,7 +388,7 @@ export function fxsFireZone(c, f, x, y, t = 0, fade = 1, under = null) {
     c.imageSmoothingEnabled = true;
     const draw = (index, alpha) => {
       c.globalAlpha = fade * alpha;
-      c.drawImage(fuel, (index % 2) * 448, Math.floor(index / 2) * 256, 448, 256,
+      drawCombatSprite(c,'fx',fuel, (index % 2) * 448, Math.floor(index / 2) * 256, 448, 256,
         -211 * scale, -128 * scale, 448 * scale, 256 * scale);
     };
     if (rich && blend > .015 && frame < 3) {
@@ -418,7 +419,7 @@ export function fxsFireZone(c, f, x, y, t = 0, fade = 1, under = null) {
     const fp = (clock * 13 + p.ph * FLAME.n) % FLAME.n, i = Math.floor(fp), u = fp - i;
     const draw = (j, al) => { const rc = FLAME.rects['flame' + p.v + '_' + (j % FLAME.n)]; if (!rc || al <= 0) return;
       c.globalAlpha = al * fade * (f.wreck ? Math.min(1, heat * 2) : 1);
-      c.drawImage(FLAME.atlas, rc[0], rc[1], rc[2], rc[3], x + p.x - w / 2, y + p.y - h * .92, w, h); };
+      drawCombatSprite(c,'fx',FLAME.atlas, rc[0], rc[1], rc[2], rc[3], x + p.x - w / 2, y + p.y - h * .92, w, h); };
     if (f.wreck && !rich) draw(Math.round(fp), 1);
     else { draw(i, 1); if (rich) draw(i + 1, u); }
   }
@@ -470,7 +471,7 @@ export function fxsFlameDressing(c, h, span, halfAt, frame) {
     const ph = (t * 2.2 + i / 4) % 1, fi = 2 + Math.floor(ph * 5), rc = BOOM.rects['air' + fi]; if (!rc) continue;
     const r = hw * (1.5 + .9 * ph) * (.85 + .3 * hash(i, seed)), x = front - hw * .9 + ph * hw * 1.4, y = (hash(i, seed + 2) - .5) * hw * 1.1;
     c.save(); c.translate(x, y); c.rotate(i * 1.7 + t * 2); c.globalAlpha = .8 * (1 - ph * .7) * Math.min(1, L / 80);
-    c.drawImage(BOOM.atlas, rc[0], rc[1], rc[2], rc[3], -r, -r, r * 2, r * 2); c.restore();
+    drawCombatSprite(c,'fx',BOOM.atlas, rc[0], rc[1], rc[2], rc[3], -r, -r, r * 2, r * 2); c.restore();
   }
   c.globalCompositeOperation = 'lighter';
   // burning droplets thrown ahead of / off the jet

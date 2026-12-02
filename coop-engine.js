@@ -49,6 +49,7 @@ import {weaponModWingActive,wingmanEngagementStep,aceWingmanBossStep,wingmanAtta
 import {advanceWingFlight,advanceEscortFlight} from './wingman-flight.js?v=flight20261023';
 import {initializeWingDurability,formationWingRoundTarget,tickWingWithdrawal} from './wingman-durability.js';
 import {secretRam,updateSecretWing,secretWingGun,secretKetteringLaunch,secretRoundAllowsTarget} from './secret-weapon-combat.js';
+import {secretAcquisitions} from './secret-weapons.js';
 import {installCloudCover} from './cloud-cover1.js?v=gal1&perf=1029&depth=20261111&smooth=20261115';
 import {tickCityDefense} from './city-defense.js?v=tame3';
 
@@ -132,13 +133,23 @@ export class CoopGame {
   if(this.pendingLevelUps.length&&!this.activeUpgrade)this.openUpgrade();
  }
  openUpgrade(){if(this.state==='lost')return;this.activeUpgrade=this.pendingLevelUps[0]||null;if(!this.activeUpgrade){this.state=this.manualPaused?'paused':'playing';return}this.state='upgrade';const item=this.activeUpgrade,p=this.player(item.playerId);if(!item.choices){const level=p.level;p.level=item.level;try{item.choices=p.rollChoices()}finally{p.level=level}}this.events.push({type:'upgrade',item})}
+ queueSecretAcquisitions(playerId,firstEvent){
+  const cards=secretAcquisitions(this.events,firstEvent).map(secretWeapon=>({
+   id:++this.upgradeSequence,playerId,kind:'secret-acquisition',secretWeapon,choices:[{id:'continue'}]
+  }));
+  this.pendingLevelUps.unshift(...cards);
+ }
  chooseUpgrade(itemId,id){
   const item=this.activeUpgrade;if(this.state!=='upgrade'||!item||item.id!==itemId)return false;
-  const choice=item.choices.find(c=>c.id===id);if(!choice)return false;const p=this.player(item.playerId);
+  const choice=item.choices.find(c=>c.id===id);if(!choice)return false;const p=this.player(item.playerId),firstEvent=this.events.length;
+  if(item.kind==='secret-acquisition'){
+   this.pendingLevelUps.shift();this.activeUpgrade=null;this.openUpgrade();return true;
+  }
   if(item.kind==='intrusion-equipment'&&(item.replacement||item.captured)){
    const result=chooseIntrusionEquipmentReward(p,id);if(!result)return false;
    if(result==='pending'){this.events.push({type:'upgrade',item});return true;}
-   if(!live(p))p.hp=0;this.pendingLevelUps.shift();this.activeUpgrade=null;this.openUpgrade();return true;
+   if(!live(p))p.hp=0;this.pendingLevelUps.shift();this.activeUpgrade=null;
+   this.queueSecretAcquisitions(p.id,firstEvent);this.openUpgrade();return true;
   }
   if(item.kind==='doctrine'||item.kind==='composite'){
    if(!selectTactical(p,id))return false;
@@ -151,6 +162,7 @@ export class CoopGame {
   p.pendingTacticalChoice=null;
   const tactical=nextTacticalPrompt(p);
   if(tactical)this.pendingLevelUps.unshift({...tactical,id:++this.upgradeSequence,playerId:p.id,level:p.level,choices:[...tactical.choices,TACTICAL_DEFER_ID].map(id=>({id,rarity:'tactical'}))});
+  this.queueSecretAcquisitions(p.id,firstEvent);
   this.openUpgrade();return true;
  }
  cameraBounds(){const z=this.camera.zoom;return {left:this.x+(-this.viewWidth/2+55)/z, right:this.x+(this.viewWidth/2-55)/z,top:this.y+(-this.viewHeight/2+160)/z,bottom:this.y+(this.viewHeight/2-65)/z}}

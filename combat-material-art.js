@@ -1,3 +1,4 @@
+import {drawCombatSprite} from './combat-sprite-draw.js';
 import {warmRaster} from './raster-warm.js';
 
 // One shared decode for small-arms contact, combustion and water displacement.
@@ -32,7 +33,7 @@ export function drawMaterialFrame(ctx, row, frame, x, y, width, height, angle, a
   if (angle) ctx.rotate(angle);
   ctx.globalAlpha *= Math.min(1, alpha);
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(atlas, frame * cell, row * cell, cell, cell,
+  drawCombatSprite(ctx,'fx',atlas, frame * cell, row * cell, cell, cell,
     -pivotX[row] * width / cell, -height / 2, width, height);
   ctx.restore();
   return true;

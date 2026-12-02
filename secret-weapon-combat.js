@@ -43,7 +43,7 @@ function emit(p,round){
 }
 const ordnanceEffects={cue,sound,emit};
 export function tryFireSecretDavis(p,damage){return fireSecretDavis(p,damage,ordnanceEffects);}
-const mgDamage=p=>(p.damage||1)*(p.normalGunMultiplier?.()||1)/Math.sqrt(Math.max(1,p.shots||1));
+const independentGunDamage=p=>(p.damage||1)*(p.normalGunMultiplier?.()||1);
 const airTarget=e=>e.combatLayer?e.combatLayer==='air':!(e.surface||e.navalVessel||e.missionGround||e.fieldUnit||e.stationary);
 const aceTarget=e=>e.ace||e.bossPilot||e.type==='boss';
 const newAirRound=(id,x,y,a,speed,life,damage,radius)=>({
@@ -88,12 +88,15 @@ function tickVillar(p,dt){
  const distance=Math.hypot(point.x-x,point.y-y);
  const life=Math.min(maxLife,(distance+55)/speed);
  const heading=target?fighterAim(g,{x,y},target,speed,life):Math.atan2(point.y-y,point.x-x);
- const damage=mgDamage(p)*.72*(aceTarget(target||point.entity)?1.4:1);
+ const damage=independentGunDamage(p)*.72*(aceTarget(target||point.entity)?1.4:1);
  emit(p,newAirRound('villarPerosa',x,y,heading,speed,life,damage,2));
  sound(p,side>0?'secretVillarRight':'secretVillar');
- cue(p,'villarShot',{x,y,a:heading},{life:.13,slot:side});
+ cue(p,'villarShot',{x,y,a:heading},{life:.19,slot:side});
  s.remaining--;
- s.delay=s.remaining?(gloves?.043:.062):(gloves?.47:.73);
+ // Use purchased rate growth without inheriting weapon swaps or scatter penalties.
+ const baseRate=p.buildBaseline?.rate??p.equipmentLedger?.baseline?.rate;
+ const cadence=p.upgrades?.rate>0&&baseRate>0?clip(p.rate/baseRate,.65,1):1;
+ s.delay=(s.remaining?(gloves?.043:.062):(gloves?.47:.73))*cadence;
 }
 
 export const KETTERING_DIVE=.54;
@@ -101,7 +104,9 @@ const KETTERING_RADIUS=96;
 export function secretKetteringLaunch(p){
  if(!hasSecretWeapon(p,'ketteringBug')||!ownerLive(p))return;
  const now=time(p),s=secretWeaponEffect(p,'ketteringBug');
- if(s.readyAt>now)return;
+ // The support scheduler already controls cadence. Only coalesce duplicate
+ // calls from the same simulation step.
+ if(s.lastLaunchAt===now)return;
  const aim={range:620,cone:Math.PI,time:.65};
  const point=wimperisTarget(p,{...aim,filter:e=>!airTarget(e)})||wimperisTarget(p,aim);
  if(!point)return;
@@ -117,7 +122,7 @@ export function secretKetteringLaunch(p){
   bugAirApproach:airTarget(point.entity),bugEngineAt:now
  };
  (g.friendlyBombs??=[]).push(b);
- s.readyAt=now+15;s.activeUntil=now+duration;
+ s.lastLaunchAt=now;s.activeUntil=now+duration;
 }
 export function tickSecretKettering(world,p,b,dt){
  if(b.life<=0)return;
@@ -163,7 +168,7 @@ export function secretRankenPulse(p){
  const x=p.x+Math.cos(rear)*16,y=p.y+Math.sin(rear)*16;
  const target=wimperisTarget(p,{x,y,heading:rear,range:270,cone:1.05,speed:RANKEN_SPEED,filter:airTarget});
  if(!target||target.time>RANKEN_LIFE)return;
- const center=Math.atan2(target.y-y,target.x-x),damage=mgDamage(p);
+ const center=Math.atan2(target.y-y,target.x-x),damage=independentGunDamage(p);
  const burnScale=p.upgrades.buckinghamBelt?1+Math.max(0,p.gunUpgradeBonus||0):0;
  const salvo={bossDamage:new Map(),bossCap:damage*7,splashed:new Set(),burnScale};
  for(let i=0;i<5;i++){
@@ -266,7 +271,7 @@ export function tickSecretRotary(p,dt,input,fire){
  if(s.fire>0)return;
  s.fire+=Math.max(.045,p.rate||.15);
  for(let i=0;i<Math.min(4,s.ammo);i++){
-  const heading=p.a+(i-1.5)*.028,round={gun:0,vx:Math.cos(heading)*520,vy:Math.sin(heading)*520,life:p.shotLifetime?.(520)||1.35,damage:mgDamage(p),secretIndependentGun:true};
+  const heading=p.a+(i-1.5)*.028,round={gun:0,vx:Math.cos(heading)*520,vy:Math.sin(heading)*520,life:p.shotLifetime?.(520)||1.35,damage:independentGunDamage(p)/Math.sqrt(Math.max(1,p.shots||1)),secretIndependentGun:true};
   fire(secretRotaryRound(p,round));
  }
  const spent=Math.min(4,s.ammo);s.ammo-=spent;p.roundsFired+=spent;
@@ -276,10 +281,11 @@ export function tickSecretRotary(p,dt,input,fire){
 export function secretVerySignal(p,point,prepare){
  if(!point||!hasSecretWeapon(p,'sn1650'))return;
  const state=secretWeaponEffect(p,'sn1650');
- state.count=(state.count||0)+1;
- if(state.count<3)return;
+ if(state.hasStruck&&!state.count){state.count=1;return;}
+ state.hasStruck=true;
  state.count=0;
- const {x,y}=point,g=worldOf(p),duration=SECRET_COMBAT.signalDelay,dx=Math.cos(p.a),dy=Math.sin(p.a);
+ const g=worldOf(p),duration=SECRET_COMBAT.signalDelay,dx=Math.cos(p.a),dy=Math.sin(p.a);
+ const {x,y}=point.hp>0&&!point.stageBossBody?wingBombAim(point,duration,airTarget(point)?'air':'ground'):point;
  const b=prepare(p,{x,y,sx:x-dx*520,sy:y-dy*520,life:duration,maxLife:duration,radius:SECRET_COMBAT.cooperRadius*3,damage:(p.payloadPower?.(SECRET_COMBAT.cooperDamage)??SECRET_COMBAT.cooperDamage)*20,sprite:'sn1650',secretWeapon:'sn1650',releaseAngle:p.a,pilotSupport:true});
  (g.friendlyBombs??=[]).push(b);state.activeUntil=time(p)+duration;
  sound(p,'secretHeavyApproach');
@@ -290,11 +296,11 @@ export function secretBombImpact(p,b){
   cue(p,'heavyImpact',b,{radius:p.explosionRadius?.(b.radius)??b.radius,life:3.6,water});sound(p,'secretHeavyImpact');
   const g=worldOf(p);g.shake=Math.max(g.shake||0,6);
  }else if(b.secretWeapon==='explosiveArmor'){
-  cue(p,'armorImpact',b,{a:b.releaseAngle,slot:b.secretArmorSlot,life:.7});sound(p,'secretArmorImpact');
+  cue(p,'armorImpact',b,{a:b.releaseAngle,slot:b.secretArmorSlot,radius:p.explosionRadius?.(b.radius)??b.radius,life:.7});sound(p,'secretArmorImpact');
  }else if(b.secretWeapon==='puw50'){
   secretPuwImpact(p,b,ordnanceEffects);
  }else if(b.secretWeapon==='longRangeBombers'){
-  cue(p,'bomberImpact',b,{a:b.releaseAngle,slot:b.secretBomberSlot,life:2.3,impactLayer:b.secretImpactLayer});sound(p,'secretBomberImpact');
+  cue(p,'bomberImpact',b,{a:b.releaseAngle,slot:b.secretBomberSlot,drop:b.secretReleaseIndex,life:2.3,impactLayer:b.secretImpactLayer});sound(p,'secretBomberImpact');
  }
 }
 export function secretCooperRelease(p,b){
@@ -304,6 +310,12 @@ export function secretCooperRelease(p,b){
  if(state.count<3)return;
  state.count=0;b.secretSteelRain=true;
 }
+const STEEL_RAIN_FOCUSED=16;
+export function steelRainLaneOffset(index){
+ return index<STEEL_RAIN_FOCUSED
+  ?(index/(STEEL_RAIN_FOCUSED-1)-.5)*1.22
+  :(index-STEEL_RAIN_FOCUSED+.5)*Math.PI/5+Math.PI*.2;
+}
 export function secretSteelRainImpact(p,b,f){
  if(!b.secretSteelRain)return false;
  delete b.secretSteelRain;
@@ -311,14 +323,16 @@ export function secretSteelRainImpact(p,b,f){
  const state=secretWeaponEffect(p,'fliegerpfeil'),now=time(p),heading=b.releaseAngle??p.a??0;
  const group={attempts:new Set(),explosions:3,explodedTargets:new Set()};
  const tracks=[];
- const gun=1+Math.max(0,p.gunUpgradeBonus||0),u=p.upgrades;
+ const payload=p.payloadPower?.(1)??1,u=p.upgrades;
+ // Keep eight flanking darts and concentrate sixteen down the bomb's run.
  for(let i=0;i<24;i++){
-  const band=i%3,angle=heading+i*Math.PI/12,speed=360+band*80,dx=Math.cos(angle),dy=Math.sin(angle);
+  const band=i%3,forward=i<STEEL_RAIN_FOCUSED;
+  const angle=heading+steelRainLaneOffset(i),speed=360+band*80,dx=Math.cos(angle),dy=Math.sin(angle);
   const x=b.x+dx*(14+band*6),y=b.y+dy*(14+band*6);
-  const dart=emit(p,{x,y,previousX:x,previousY:y,vx:dx*speed,vy:dy*speed,life:.36,damage:(f.minDamage+(f.maxDamage-f.minDamage)*band/2)*gun,pierce:true,flechette:true,sweptProjectile:true,collisionRadius:f.collisionRadius,heavyTargetMultiplier:f.heavyMultiplier,synthesisPayloadDart:true,synthesisGroup:group,synthesisPayload:{incendiary:!!u.buckinghamBelt,explosive:!!u.amatolCharge,burnScale:gun},secretWeapon:'fliegerpfeil'});
+  const dart=emit(p,{x,y,previousX:x,previousY:y,vx:dx*speed,vy:dy*speed,life:forward?.64:.36,damage:(f.minDamage+(f.maxDamage-f.minDamage)*band/2)*payload,pierce:true,flechette:true,sweptProjectile:true,collisionRadius:f.collisionRadius,heavyTargetMultiplier:f.heavyMultiplier,synthesisPayloadDart:true,synthesisGroup:group,synthesisPayload:{incendiary:!!u.buckinghamBelt,explosive:!!u.amatolCharge,burnScale:payload},secretWeapon:'fliegerpfeil'});
   tracks.push({x,y,dart});
  }
- state.activeUntil=now+.48;
+ state.activeUntil=now+.64;
  const release=cue(p,'steelRain',b,{a:heading,life:.82});
  // Retain actual round endpoints for the fading wake, outside network snapshots.
  Object.defineProperty(release,'steelTracks',{value:tracks});
@@ -335,7 +349,15 @@ export function secretGasProfile(p,b,radius,life){
 export function secretGrapnelContact(p,target,round,targets,point){
  if(round.secretWeapon||!hasSecretWeapon(p,'farnboroughFirechain'))return;
  const state=secretWeaponEffect(p,'farnboroughFirechain'),now=time(p);if(state.readyAt>now)return;
- const nearby=targets.filter(e=>e!==target&&live(e)&&p.canHitTarget?.(e)!==false&&Math.hypot(e.x-point.x,e.y-point.y)<=240).sort((a,b)=>Math.hypot(a.x-point.x,a.y-point.y)-Math.hypot(b.x-point.x,b.y-point.y)).slice(0,2);
+ const linked=new Set([target.stageBossBody||target]),nearby=[];
+ const distance=e=>(e.x-point.x)**2+(e.y-point.y)**2;
+ const candidates=targets.filter(e=>live(e)&&p.canHitTarget?.(e)!==false&&distance(e)<=240**2).sort((a,b)=>distance(a)-distance(b));
+ for(const e of candidates){
+  const body=e.stageBossBody||e;
+  if(linked.has(body))continue;
+  linked.add(body);nearby.push(e);
+  if(nearby.length===2)break;
+ }
  if(!nearby.length)return;
  state.readyAt=now+SECRET_COMBAT.chainInterval;state.activeUntil=now+1.4;
  for(const e of nearby){
@@ -391,8 +413,11 @@ function tickWake(p,dt,previous){
  const distance=Math.hypot(dx,dy),base=p.badinCruiseReference||p.baseSpeed||p.speed||1;
  const cruise=(p.equipmentCruiseSpeed||p.baseSpeed||p.speed||0)*(p.airframeSpeed??1);
  const speed=Math.min(cruise,distance/dt),charge=p.equipmentStraight||0;
- const active=charge>=(state.breakthrough ? .13 : .42)&&speed>=base*(state.breakthrough ? .96 : 1.04)
-  &&distance<=cruise*dt*2&&!p.evadeTime&&!p.chargeTime&&!p.aceRetreat129;
+ const straight=charge>=(state.breakthrough ? .13 : .42)&&speed>=base*(state.breakthrough ? .96 : 1.04);
+ const flying=distance<=cruise*dt*2&&!p.evadeTime&&!p.chargeTime&&!p.aceRetreat129;
+ if(flying&&straight)state.turnUntil=now+.28;
+ const active=flying&&(straight||state.turnUntil>now&&speed>=base*.90);
+ if(!flying)delete state.turnUntil;
  if(active!==!!state.breakthrough){
   if(active)state.breakthrough=true;else delete state.breakthrough;
   sound(p,active?'secretWakeStart':'secretWakeEnd');
@@ -428,7 +453,7 @@ function tickWake(p,dt,previous){
    const sx=s.nx-s.x,sy=s.ny-s.y,k=clip(((e.x-s.x)*sx+(e.y-s.y)*sy)/(sx*sx+sy*sy||1),0,1);
    return (e.x-s.x-k*sx)**2+(e.y-s.y-k*sy)**2<=halfWidth**2;
   })||!sameTargetReady(p,e,'wake',SECRET_COMBAT.wakeDelay))continue;
-  direct(p,e,mgDamage(p)*6,'badinBreakthrough');
+  direct(p,e,independentGunDamage(p)*6,'badinBreakthrough');
   if(e.formationLeader)g.breakEnemyFormation?.(e,1.2);
   else if(!aceTarget(e)&&!e.bossMinion)e.a=(e.a||0)+.25*Math.sign(Math.sin((e.a||0)-p.a)||1);
   cue(p,'wake',e,{a:p.a,life:.62,targetId:e.id??e.tailId});
@@ -438,7 +463,7 @@ export function secretRam(p,target,damage){
  if(!hasSecretWeapon(p,'nesterovRam')||!live(target)||target.surface||target.stationary||!airTarget(target))return damage;
  const speed=secretRamSpeed(p);
  if(speed<0||!sameTargetReady(p,target,'ram',SECRET_COMBAT.ramDelay))return damage;
- direct(p,target,mgDamage(p)*(12+14*speed),'nesterovRam');
+ direct(p,target,independentGunDamage(p)*(12+14*speed),'nesterovRam');
  const dx=target.x-p.x,dy=target.y-p.y,distance=Math.hypot(dx,dy),a=distance>0?Math.atan2(dy,dx):p.a;
  const radius=Math.min(distance,(p.playerCollisionRadius??20)*.72);
  cue(p,'ram',{x:p.x+Math.cos(a)*radius,y:p.y+Math.sin(a)*radius,a},{life:.86,approach:p.a,strength:speed,ownerX:p.x,ownerY:p.y,targetHeading:target.a??a});sound(p,'secretRam');
@@ -455,11 +480,12 @@ export function secretArmorHit(p,before,prepare){
  const s=secretWeaponEffect(p,'explosiveArmor'),now=time(p);if(s.readyAt>now)return;
  s.readyAt=now+SECRET_COMBAT.armorDelay;
  const g=worldOf(p),damage=(p.payloadPower?.(SECRET_COMBAT.cooperDamage)??SECRET_COMBAT.cooperDamage)*.7;
- for(let i=0;i<6;i++){
-  const a=p.a+i*Math.PI/3,duration=.40+i*.07,x=p.x+Math.cos(a)*76,y=p.y+Math.sin(a)*76;
-  (g.friendlyBombs??=[]).push(prepare(p,{x,y,sx:p.x,sy:p.y,life:duration,maxLife:duration,radius:SECRET_COMBAT.cooperRadius*.67,damage,secretWeapon:'explosiveArmor',secretArmorSlot:i,sprite:'cooper',releaseAngle:a}));
+ const source=p.damageSource,a=source&&Number.isFinite(source.x)&&Number.isFinite(source.y)?Math.atan2(source.y-p.y,source.x-p.x):p.a;
+ for(const [i,offset] of [0,1,-1,2,-2,3].entries()){
+  const angle=a+offset*Math.PI/3,duration=.22+i*.065,reach=i===0?42:62;
+  const x=p.x+Math.cos(angle)*reach,y=p.y+Math.sin(angle)*reach;
+  (g.friendlyBombs??=[]).push(prepare(p,{x,y,sx:p.x,sy:p.y,life:duration,maxLife:duration,radius:SECRET_COMBAT.cooperRadius*.75,damage,secretWeapon:'explosiveArmor',secretArmorSlot:i,sprite:'cooper',releaseAngle:angle}));
  }
- const source=p.damageSource,a=source&&Number.isFinite(source.x)?Math.atan2(source.y-p.y,source.x-p.x):p.a;
  cue(p,'armorLaunch',p,{a,life:.53});sound(p,'secretArmor');
 }
 export function tickSecretWeapons(p,dt,previous){
@@ -485,13 +511,13 @@ export function clearSecretWeaponTransient(p,stage=false){
  wakes.delete(p);
  const rotary=state.effects.fokkerLeimberger,badin=state.effects.badinBreakthrough;
  if(rotary)delete rotary.spinning;
- if(badin){delete badin.breakthrough;delete badin.wakeAt;}
+ if(badin){delete badin.breakthrough;delete badin.wakeAt;delete badin.turnUntil;}
  const villar=state.effects.villarPerosa;
  if(villar)villar.remaining=0;
  if(stage){
   dartCharges.delete(p);
   const bug=state.effects.ketteringBug;
-  if(bug)delete bug.activeUntil;
+  if(bug){delete bug.activeUntil;delete bug.lastLaunchAt;}
   const heavy=state.effects.sn1650,gas=state.effects.grunkreuzBarrage;
   if(heavy)delete heavy.activeUntil;
   if(gas)delete gas.activeUntil;
@@ -511,7 +537,7 @@ export function secretWingState(p,wing,dt,acePool){
  tickAceWingPilot(wing,dt,Math.max(8,Math.min(14,(wing.secretAceCooldown||15)*.65)));
  const state=wing._netAcePilotState;
  if(state.clock===dt){
-  state.readyAt=Number.isFinite(wing.secretAceReady)?wing.secretAceReady:state.readyAt+Math.max(0,wing.slot||0)*.9;
+  state.readyAt=Number.isFinite(wing.secretAceReady)?wing.secretAceReady:1+Math.max(0,wing.slot||0)*.65;
  }
  const before=state.readyAt;
  const world=worldOf(p);
@@ -521,7 +547,7 @@ export function secretWingState(p,wing,dt,acePool){
   const a=fighterAim(world,wing,rear.target,490,.9);
   emit(p,{x:wing.x+Math.cos(a)*23,y:wing.y+Math.sin(a)*23,vx:Math.cos(a)*490,vy:Math.sin(a)*490,life:1.45,
    damage:(p.supportPower?.(rear.damage)??rear.damage)*ELITE_WING_DAMAGE,ally:true,secretWeapon:'eliteAirWing'});
-  cue(p,'wingAttack',wing,{a,life:.18,rear:true});sound(p,'secretWingVolley');
+  cue(p,'wingAttack',wing,{a,life:.24,rear:true,wingSlot:wing.slot});sound(p,'secretWingVolley');
  }
  if(state.readyAt!==before&&state.mode!=='rear'){cue(p,'wingSkill',wing,{mode:state.mode,wingSlot:wing.slot,acePilot:wing.acePilot});sound(p,'secretWingSkill');}
  wing.secretAceReady=Math.max(0,state.readyAt-state.clock);
@@ -531,10 +557,14 @@ export function updateSecretWing(p,wing,dt,pilots,planes,prepare){
  const faction=planes[p.plane]?.faction;
  secretWingState(p,wing,dt,()=>Object.keys(pilots).filter(id=>pilots[id].faction===faction));
  secretBomberWing(p,wing,()=>{
+  const focus=p.equipmentAimPriorities?.().find(q=>live(q.target)&&Math.hypot(q.x-wing.x,q.y-wing.y)<=430);
+  if(focus)return focus.target;
   let best=null,distance=430;
   for(const target of worldOf(p).enemies||[]){
    if(!live(target)||p.canHitTarget?.(target)===false)continue;
-   const d=Math.hypot(target.x-wing.x,target.y-wing.y);if(d<distance){distance=d;best=target;}
+   const d=Math.hypot(target.x-wing.x,target.y-wing.y);
+   const score=d-(airTarget(target)?0:100);
+   if(d<=430&&score<distance){distance=score;best=target;}
   }
   return best;
  },prepare);
@@ -553,7 +583,7 @@ export function secretWingGun(p,wing,target,heading,damage,prepare){
  };
  if((wing.secretVolleyAt??-Infinity)<=time(p)){
   wing.secretVolleyAt=time(p)+.23;
-  cue(p,'wingAttack',wing,{a:heading,life:.18});sound(p,'secretWingVolley');
+  cue(p,'wingAttack',wing,{a:heading,life:.24,wingSlot:wing.slot,mode:state.mode});sound(p,'secretWingVolley');
  }
  for(const offset of profile.volley)emitWing(offset,profile.airburst?1.7:.58,profile.airburst);
  if(profile.cannon)emitWing(0,1.75);
@@ -582,7 +612,8 @@ export function secretBomberWing(p,wing,targetFor,prepare){
  const bomb=dropWingBomb(p,wing,first.x,first.y,prepare,'longRangeBombers',slot);bomb.secretImpactLayer=impactLayer;
  secretCooperRelease(p,bomb);
  const second=wingBombAim(target,1,impactLayer);
- wing.secretBombSecond={x:second.x-Math.sin(wing.a)*22,y:second.y+Math.cos(wing.a)*22,at:now+.30,impactLayer};
+ const run=wing.a??p.a,spacing=impactLayer==='air'?0:52;
+ wing.secretBombSecond={x:second.x+Math.cos(run)*spacing,y:second.y+Math.sin(run)*spacing,at:now+.30,impactLayer};
  wing.secretBombReadyAt=now+SECRET_COMBAT.bomberInterval;
  cue(p,'bomberRelease',wing,{life:.44});sound(p,'secretBomberRelease');
 }
@@ -593,6 +624,13 @@ function wingBombAim(target,fallTime,layer){
  const vy=Number.isFinite(target.vy)?target.vy:Math.sin(heading)*speed;
  const lead=Math.min(fallTime,110/(Math.hypot(vx,vy)||1));
  return {x:target.x+vx*lead,y:target.y+vy*lead};
+}
+export function secretSalamanderRepair(p){
+ if(!hasSecretWeapon(p,'salamanderArmor'))return;
+ const state=secretWeaponEffect(p,'salamanderArmor');
+ state.wear=Math.max(0,(state.wear||0)-.28);
+ cue(p,'salamanderRepair',p,{life:.58});
+ sound(p,'loaded');
 }
 function dropWingBomb(p,wing,x,y,prepare,id='longRangeBombers',slot){
  const g=worldOf(p),duration=.7,baseDamage=SECRET_COMBAT.cooperDamage*(id==='eliteAirWing'?ELITE_WING_DAMAGE:1);

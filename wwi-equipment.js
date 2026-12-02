@@ -2,6 +2,7 @@ import {FLIGHT_EQUIPMENT,flightEquipmentAllowed,correctWimperisBomb,sampleWimper
 import {tickSynthesis,prepareSynthesisBomb,SYNTHESIS_BALANCE} from './weapon-synthesis.js';
 import {combatImpactResult} from './combat-impact-result.js';
 import {secretGrapnelContact,secretCooperRelease,secretVerySignal,tickSecretWeapons} from './secret-weapon-combat.js';
+import {hasSecretWeapon} from './secret-weapons.js';
 export {equipmentTargets};
 
 export const WWI_EQUIPMENT=Object.freeze([
@@ -390,7 +391,7 @@ function veryTarget(owner,world=combatWorld(owner),excludeId=null){
 }
 
 function beginVerySignal(owner,world=combatWorld(owner)){
- if(!ownedWings(owner,world).length)return false;
+ if(!hasSecretWeapon(owner,'sn1650')&&!ownedWings(owner,world).length)return false;
  const chosen=veryTarget(owner,world);if(!chosen)return false;
  owner.wwiVeryRetargeted=false;owner.wwiVeryTargetId=targetId(owner,chosen.target);owner.wwiVeryPartId=chosen.part?.id??null;owner.wwiVeryTime=WWI_BALANCE.veryPistol.duration;owner.wwiVeryCooldown=WWI_BALANCE.veryPistol.cooldown;owner.wwiVery={x:owner.x,y:owner.y,a:finite(owner.a),age:0,life:owner.wwiVeryTime,maxLife:WWI_BALANCE.veryPistol.duration,targetId:owner.wwiVeryTargetId,partId:owner.wwiVeryPartId};
  secretVerySignal(owner,chosen.part?partPoint(chosen.target.stageBossBody,chosen.part):chosen.target,prepareSynthesisBomb);

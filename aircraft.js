@@ -1,3 +1,4 @@
+import {drawCombatSprite} from './combat-sprite-draw.js';
 import {trailPaletteFromPixels} from './ace-momentum.js';
 import {outlineZeroSectorAircraft} from './zero-sector-aircraft.js';
 import {outlineAircraftRim} from './aircraft-rim.js';
@@ -16,7 +17,7 @@ import {PHOTO_RECON_ART,paintPhotoReconSprite} from './photo-recon-view.js';
 import {SORTIE_FITS,PILOT_RENDER_ART} from './pilot-aircraft.js?v=pilotair1&art=pilot-recovery2';
 import {clearCrewMatte} from './matte70.js?v=gal1';
 import {BANK_ART} from './aircraft-bank-art.js?v=outline1';
-import {AIRCRAFT_OUTLINE_ART,AIRCRAFT_ART_REVISION,AIRCRAFT_RIM_REPAIR_KEYS} from './aircraft-outline-art.js?v=outline1&art=pilot-recovery2';
+import {AIRCRAFT_OUTLINE_ART,AIRCRAFT_ART_REVISION,AIRCRAFT_RIM_REPAIR_KEYS,revisedPlanform,planformRevision,paintedRevision} from './aircraft-outline-art.js?v=outline1&art=pilot-recovery2';
 import {CREW_BAKED,CREW_NONE} from './aircraft-crew-baked.js?v=crewbake1';
 // NPC crew is pre-composited offline (scripts/bake-npc-crew.mjs -> crew-baked/). The live
 // compositor and its 785 KB seat table load only for art the bake has not covered yet.
@@ -107,7 +108,6 @@ const spriteScale=key=>WINGSPAN_M[key]==null?1:Math.min(1.18,Math.max(.8,(WINGSP
 const PAINTED_KEYS=['fokker','fokker_standard','fokker_f1','albatros','camel','sopwith','nieuport','nieuport_italian','spad12','fokkerdv','re7','fokkerd7','eindecker','se5a','bristol_duo','halberstadt_duo','baron_albatros','albatros_d2','nieuport24','pfalz_d3a','airco_dh2','spad','be2c','aviatik','strutter','nieuport11','nieuport28','hanriot','pup','dh5','re8','dh4','albatros_d5a','fokker_jacobs','goering_fokkerd7','collishaw_sopwith','guynemer_spad','udet_fokkerdv','baracca_nieuport','berthold_pfalz','siemens_d4','roland_d6','hannover_cl3','dfw_cv','junkers_j1','gotha','bristol_m1','dolphin','snipe','fe2b','gunbus','morane_ai','rickenbacker_spad','voss_dr1','udet_fokkerd7','nungesser_nieuport','ball_se5a','barker_snipe','luke_nieuport28','brumowski_albatros','gontermann_fokker','hansa_brandenburg_cc','lohner_l','macchi_m3','macchi_m5','wolff_albatros','loewenhardt_fokkerd7','mccudden_se5a','nungesser_nieuport24','aeg_g4','friedrichshafen_g3','breguet14','voisin8','caudron_g4','ssw_d3','pfalz_d12','phonix_d1','aviatik_d1','junkers_d1','ansaldo_sva5','hb_w29','ff33','felixstowe_f2','shuttelanz_sl11','parseval','caquot_balloon','staaken','handley-page','jasta4_albatros','jasta5_albatros','jasta78b_albatros','kissenberth_albatros','allmenroder_albatros','jasta11a_albatros','jasta11b_albatros','jasta11c_albatros','jasta11d_albatros','lothar_dr1','beaulieu_dr1','mai_dr1','hantelmann_dr1','jasta11_fokkerd7','jasta18_fokkerd7','jasta43_fokkerd7','gabriel_fokkerd7','jasta27_fokkerd7','baeumer_pfalz','degelow_pfalz','linke_crawford_phonix','kiss_phonix','arigi_aviatik','gotha_night','staaken_dark','brown_camel','mcelroy_camel','dazzle_camel','lufbery_nieuport17','dorme_nieuport','meulemeester_nieuport','eagle_nieuport28','coppens_hanriot','madon_spad','tarascon_spad','boyau_spad','hatring_spad','springs_se5a','proctor_se5a','checker_se5a','ruffo_sva5','pierozzi_macchi','udet_albatros','loerzer_albatros','frommherz_albatros','kirschstein_albatros','boelcke_albatros','woollett_camel','collett_camel','naval10_camel','belgian_camel','fonck_spad','thieffry_spad','italian_spad','deullin_spad','mannock_se5a','sqn85_se5a','collishaw_se5a','stork_nieuport','bishop_nieuport','navarre_nieuport','camo_nieuport','zebra_se5a','berthold_albatros','mueller_albatros','schoder_albatros','buttner_albatros','wolff2_albatros','nonal_camel','maclaren_camel','barker_camel','germain_spad','audemars_spad','carli_spad','belgium_spad','bishop_se5a','dallas_se5a','beauchamp_se5a','guynemer_nieuport','heurteaux_nieuport','carli_nieuport','schleich_albatros'];
 const HANGAR_KEYS=['fokker','fokker_f1','fokker_standard','fokker_jacobs','baron_albatros','albatros','albatros_d2','eindecker','camel','sopwith','collishaw_sopwith','nieuport','nieuport_italian','nieuport24','baracca_nieuport','nungesser_nieuport24','luke_nieuport28','fokkerdv','udet_fokkerdv','spad','spad12','guynemer_spad','rickenbacker_spad','re7','fokkerd7','goering_fokkerd7','loewenhardt_fokkerd7','se5a','mccudden_se5a','ball_se5a','bristol_duo','halberstadt_duo','barker_snipe','brumowski_albatros','gontermann_fokker','wolff_albatros','berthold_pfalz'];
 // New D.I uses the same preloaded painted-sprite path as the D.II.
-const paintedRevision=key=>key==='robinson_be2c'?'robinson-ink-20261109':AIRCRAFT_ART_REVISION;
 const ALBATROS_D1_ART=['albatros_d1','prinz_friedrich_albatros_d1'];
 // These approved masters have no root or pre-baked counterpart. Keep raw crop/
 // outline rendering, but let readiness warm the exact file the decoder requests.
@@ -134,11 +134,12 @@ const decodePainted=(key,skipCrew=false)=>new Promise(resolve=>{
  const commitPainted=out=>{if(!rimRepairs.has(key)||CREW_BAKE_MODE){setPainted(key,out);finish(true);return}queueCrew(()=>outlineUnbakedAircraft(out)).then(repaired=>{if(settled)return;if(!repaired){finish(false);return}setPainted(key,repaired);finish(true)})};
  const afterCrew=(result,done)=>{if(!result?.then){done();return}result.then(()=>{if(settled)return;try{done()}catch{finish(false)}},()=>{if(settled)return;try{done()}catch{finish(false)}})};
  if(SQUADRON_FLIGHT_ART[key]){img.onload=()=>{if(settled)return;(img.decode?img.decode():Promise.resolve()).catch(()=>{}).then(()=>{if(settled)return;try{const out=document.createElement('canvas');out.width=288;out.height=320;out.getContext('2d').drawImage(img,0,0);setPainted(key,out);finish(true)}catch{finish(false)}})};img.onerror=()=>finish(false);img.src=new URL('./'+SQUADRON_FLIGHT_ART[key],import.meta.url).href;return;}
- if(key==='support_staaken'){img.onload=()=>{try{const out=document.createElement('canvas');out.width=288;out.height=320;const c=out.getContext('2d');c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';const w=146,h=w*img.naturalHeight/img.naturalWidth;c.drawImage(img,144-w/2,152-h/2,w,h);setPainted(key,out);finish(true)}catch{finish(false)}};img.onerror=()=>finish(false);img.src=new URL('./support-staaken-20261101.webp',import.meta.url).href;return;}
+ if(key==='support_staaken'){img.onload=()=>{try{const out=document.createElement('canvas');out.width=288;out.height=320;const c=out.getContext('2d');c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';const w=146,h=w*img.naturalHeight/img.naturalWidth;c.drawImage(img,144-w/2,152-h/2,w,h);setPainted(key,out);finish(true)}catch{finish(false)}};img.onerror=()=>finish(false);img.src=new URL('./support-staaken-20261101.webp?v=linen-20261123',import.meta.url).href;return;}
  if(key==='zero_sector_junkers_d1'){img.onload=()=>{try{const out=document.createElement('canvas');out.width=288;out.height=320;out.getContext('2d').drawImage(img,0,0,288,320);setPainted(key,outlineZeroSectorAircraft(out));finish(true)}catch{finish(false)}};img.onerror=()=>finish(false);img.src=new URL('./asset-bank/zero-district/junkers-d1.webp',import.meta.url).href;return;}
  // Pre-composited crewed sprite: the stored image is the final painted 288x320 canvas.
  const crewFile=!skipCrew&&!CREW_BAKE_MODE&&new URLSearchParams(location.search).get('mech')!=='0'?crewArtFile(key):null;
  if(crewFile){let crewTries=0;const url=new URL(`./crew-baked/${crewFile}`,import.meta.url);
+  if(revisedPlanform(key))url.searchParams.set('v',planformRevision);
   if(key==='bomber-transfer-gotha')url.searchParams.set('v','gotha-native-20261112');
   // Decode off-thread before the copy: a sync decode inside drawImage is a mid-combat hitch.
   img.onload=()=>{if(settled)return;(img.decode?img.decode():Promise.resolve()).catch(()=>{}).then(()=>{
@@ -156,7 +157,7 @@ const decodePainted=(key,skipCrew=false)=>new Promise(resolve=>{
  // Crew step for art without a baked file: decide synchronously when the bake knows the key has no
  // crew; otherwise load the compositor lazily. Bake mode records the final painted canvas.
  const withCrew=(canvas,path,cell,done)=>{
-  if(!CREW_BAKE_MODE&&crewNone.has(key)){done();return}
+  if(revisedPlanform(key)||(!CREW_BAKE_MODE&&crewNone.has(key))){done();return}
   crewModule().then(m=>{const seats=m.npcCrewSeats(path,cell);if(!seats){if(CREW_BAKE_MODE)window.__headonCrewBake?.none.push(key);done();return}
    afterCrew(queueCrew(()=>m.composeNpcCrew(canvas,cell?{path,cell}:{path})),()=>{done();if(CREW_BAKE_MODE)window.__headonCrewBake?.out.push({key,canvas:painted.get(key)})})},()=>done());
  };
@@ -182,8 +183,10 @@ const decodePainted=(key,skipCrew=false)=>new Promise(resolve=>{
  };let tries=0;const sourceKey=key==='nieuport_italian'?'nieuport':key;const mechDir=new URLSearchParams(location.search).get('mech')==='0'?'':'mech/';
  const stock=key.startsWith('bank_')||!!BOMBER_TRANSFER_ART[key],stockArt=BANK_ART[key]||BOMBER_TRANSFER_ART[key];if(stock&&!stockArt){finish(false);return;}
  const artRevision=key==='barker_snipe'&&mechDir?'barker-alpha-20261015':'347';
- const bakedArt=key==='salamander_trial'?'asset-bank/outlined/native/elite-patch/assets/salamander-squadron.webp':!stock&&(SORTIE_FITS[key]?`sortie-aircraft/flight/${key}.webp`:AIRCRAFT_OUTLINE_ART[mechDir+key]);
- const base=new URL(albatrosD1Source(key)||(PHOTO_RECON_ART[key]?`./${PHOTO_RECON_ART[key].path}`:bakedArt?`./${bakedArt}?v=${paintedRevision(key)}`:stock?`./${stockArt.path}?v=${AIRCRAFT_ART_REVISION}`:`./${mechDir}${sourceKey}.webp?v=gal1&b=${artRevision}`),import.meta.url).href;
+ const bakedArt=key==='salamander_trial'?'asset-bank/outlined/native/elite-patch/assets/salamander-squadron.webp':!stock&&(SORTIE_FITS[key]?`sortie-aircraft/flight/${key}.webp`:(AIRCRAFT_OUTLINE_ART[mechDir+key]||AIRCRAFT_OUTLINE_ART['mech/'+key]));
+ const paintUrl=new URL(albatrosD1Source(key)||(PHOTO_RECON_ART[key]?`./${PHOTO_RECON_ART[key].path}`:bakedArt?`./${bakedArt}?v=${paintedRevision(key)}`:stock?`./${stockArt.path}?v=${AIRCRAFT_ART_REVISION}`:`./${mechDir}${sourceKey}.webp?v=gal1&b=${artRevision}`),import.meta.url);
+ if(stock&&revisedPlanform(key))paintUrl.searchParams.set('v',planformRevision);
+ const base=paintUrl.href;
  // A failed fetch must never cache the plane as permanently invisible: retry with
  // a cache-busting tag so stale error responses and flaky mobile radio recover.
  img.onerror=()=>{if(++tries<(stock?2:8)){img.src=base+'&r='+tries;return}finish(false)};img.src=base;
@@ -215,7 +218,11 @@ function ensurePainted(key){
  paintedPending.add(key);if(bank)activeBankLoads++;
  loadPainted(key).finally(()=>{if(bank)activeBankLoads--;setTimeout(()=>paintedPending.delete(key),bank?10000:4000)});
 }
-if(CREW_BAKE_MODE)window.__headonCrewBake={keys:[...new Set([...PAINTED_KEYS,...HANGAR_KEYS,...Object.keys(BANK_ART),...Object.keys(BOMBER_TRANSFER_ART)])],load:loadPainted,out:[],none:[]};
+if(CREW_BAKE_MODE){
+ const keys=[...new Set([...PAINTED_KEYS,...HANGAR_KEYS,...Object.keys(BANK_ART),...Object.keys(BOMBER_TRANSFER_ART)])];
+ const authored=Object.fromEntries(Object.entries(CREW_BAKED).filter(([key])=>revisedPlanform(key)));
+ window.__headonCrewBake={keys,load:loadPainted,out:[],none:[],authored};
+}
 export const hangarArtReady=Promise.all(HANGAR_KEYS.map(loadPainted));
 // Gates a single painted sprite — the hangar waits on just the shown airframe
 // instead of the whole painted set.
@@ -226,11 +233,15 @@ const paintedSource=key=>campaignSpriteAliases[key]||(key==='fokker_red'?'fokker
 // Exact same baked source as decodePainted; boot prioritization must not warm raw/foreign art.
 export function aircraftFlightSource(key){
  const source=paintedSource(key);if(albatrosD1Source(source))return new URL(albatrosD1Source(source),import.meta.url).href;if(SQUADRON_FLIGHT_ART[source])return new URL('./'+SQUADRON_FLIGHT_ART[source],import.meta.url).href;const mech=new URLSearchParams(location.search).get('mech')==='0'?'':'mech/';
- if(!CREW_BAKE_MODE&&mech&&crewArtFile(source))return new URL(`./crew-baked/${crewArtFile(source)}`,import.meta.url).href;
+ if(!CREW_BAKE_MODE&&mech&&crewArtFile(source)){
+  const url=new URL(`./crew-baked/${crewArtFile(source)}`,import.meta.url);
+  if(revisedPlanform(source))url.searchParams.set('v',planformRevision);
+  return url.href;
+ }
  // The D.I reward keeps an approved raw master and uses decodePainted's
  // scan/crop path. Its preload URL must match that request as well.
  if(source==='prinz_friedrich_albatros_d1')return new URL(`./${mech}${source}.webp?v=gal1&b=347`,import.meta.url).href;
- const path=PHOTO_RECON_ART[source]?.path||(SORTIE_FITS[source]?`sortie-aircraft/flight/${source}.webp`:AIRCRAFT_OUTLINE_ART[mech+source]);
+ const path=PHOTO_RECON_ART[source]?.path||(SORTIE_FITS[source]?`sortie-aircraft/flight/${source}.webp`:(AIRCRAFT_OUTLINE_ART[mech+source]||AIRCRAFT_OUTLINE_ART['mech/'+source]));
  return path?new URL(`./${path}?v=${paintedRevision(source)}`,import.meta.url).href:'';
 }
 // Cache by decoded image so repainting or evicting a sprite refreshes its colors.
@@ -448,8 +459,8 @@ export function planeSprite(c,x,y,a,key,scale=1,enemy=false,shadow=false,flash=0
   // ring so its edge feathers like a shadow thrown from height (no per-frame cost, no
   // canvas filter, which Safari lacks). The draw stays a single drawImage.
   const R=meadow?6:SHADOW_SOFTNESS;for(let i=0;i<12;i++){const t=i/12*Math.PI*2,r=i%2?R:R*.5;sc.globalAlpha=meadow?.12:.16;sc.drawImage(sprite,pad+Math.cos(t)*r,pad+Math.sin(t)*r,144,160)}
-  sc.globalAlpha=meadow?.2:.3;sc.drawImage(sprite,pad,pad,144,160);sc.globalAlpha=1;sc.globalCompositeOperation='source-in';sc.fillStyle=meadow?'#28271e':'#14211a';sc.fillRect(0,0,sh.width,sh.height);shadows.set(shadowKey,sh)}c.globalAlpha*=.36;c.drawImage(shadows.get(shadowKey),-72-pad,-76-pad)}
- else {c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.drawImage(meadow?meadowAirframeSurface(sprite,damaged?cacheKey+'#d'+damageStage:cacheKey,meadowHeading):sprite,-72,-76,144,160);{const lean=pendingLean;pendingLean=0;if(Math.abs(lean)>.04){const a0=c.globalAlpha;c.globalAlpha=a0*Math.abs(lean);c.drawImage(leanOverlay(sprite,damaged?cacheKey+'#d'+damageStage:cacheKey,lean>0),-72,-76);c.globalAlpha=a0}}if(flash>0 && enemy){
+  sc.globalAlpha=meadow?.2:.3;sc.drawImage(sprite,pad,pad,144,160);sc.globalAlpha=1;sc.globalCompositeOperation='source-in';sc.fillStyle=meadow?'#28271e':'#14211a';sc.fillRect(0,0,sh.width,sh.height);shadows.set(shadowKey,sh)}c.globalAlpha*=.36;drawCombatSprite(c,'aircraft',shadows.get(shadowKey),-72-pad,-76-pad)}
+ else {c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';drawCombatSprite(c,'aircraft',meadow?meadowAirframeSurface(sprite,damaged?cacheKey+'#d'+damageStage:cacheKey,meadowHeading):sprite,-72,-76,144,160);{const lean=pendingLean;pendingLean=0;if(Math.abs(lean)>.04){const a0=c.globalAlpha;c.globalAlpha=a0*Math.abs(lean);drawCombatSprite(c,'aircraft',leanOverlay(sprite,damaged?cacheKey+'#d'+damageStage:cacheKey,lean>0),-72,-76);c.globalAlpha=a0}}if(flash>0 && enemy){
    // Relight the painted hull. Dark ribs, insignia and prior damage stay visible
    // under bursts; the contact renderer supplies the short hot core at the hit.
    c.globalCompositeOperation='screen';
@@ -488,6 +499,16 @@ export function drawFriendlyBomber(c,b,x=b.x,y=b.y){
 // but draw the existing game-native D.I artwork, including its outline and cockpit.
 const campaignSpriteAliases={'bank_livery_junkers_d1__night':'junkers_d1','white-fokkerdv55':'goering_fokkerd7',dh2:'airco_dh2',fokker_e1:'eindecker',fokker_d7_campaign:'fokkerd7',albatros_d5:'albatros_d5a',oeffag:'albatros',bristol:'bristol_duo',spad7:'spad',halberstadt:'halberstadt_duo',fokker_campaign:'fokker_standard'};
 export function registerCampaignSpriteAliases(aliases){Object.assign(campaignSpriteAliases,aliases)}
+// The review gallery also exercises alternate pilots, mission aircraft and transfer paints.
+export function aircraftReviewKeys(){
+ return new Set([
+  ...PAINTED_KEYS,...HANGAR_KEYS,...Object.keys(campaignSpriteAliases),
+  ...Object.keys(BANK_ART),...Object.keys(SORTIE_FITS),...Object.values(PILOT_RENDER_ART).flatMap(Object.values),
+  ...Object.keys(SQUADRON_FLIGHT_ART),...Object.keys(PHOTO_RECON_ART),...Object.keys(BOMBER_TRANSFER_ART),
+  ...Object.keys(AIRCRAFT_OUTLINE_ART).map(key=>key.replace(/^mech\//,'')),
+  'fokker_red','fokker_voss','support_staaken','salamander_trial','zero_sector_junkers_d1'
+ ]);
+}
 export const campaignArtReady=new Promise(resolve=>{
  const img=new Image();img.onload=()=>{
   for(const [i,key] of ['markiv'].entries()){

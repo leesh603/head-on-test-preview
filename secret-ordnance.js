@@ -1,12 +1,13 @@
 import {combatImpactResult} from './combat-impact-result.js';
 import {hasSecretWeapon,secretWeaponEffect} from './secret-weapons.js';
 import {cameraTargetPoint} from './wwi-equipment.js';
+import {wimperisTarget} from './flight-equipment.js';
 
 const ROCKET='lePrieurSalvo', DAVIS='davisRecoilless', PUW='puw50';
 export const SECRET_ORDNANCE=Object.freeze({
- rocket:Object.freeze({count:8,period:5.4,stagger:.064,speed:550,life:1.55,damage:72,splash:.5,radius:70}),
+ rocket:Object.freeze({count:8,period:5.4,stagger:.064,speed:550,life:1.55,damage:72,splash:.5,radius:70,range:650,cone:.31}),
  davis:Object.freeze({speed:550,range:660,cone:.34,damageScale:1.55,armorScale:1.4,rearSpeed:300,rearLife:.29,rearDamageScale:.20}),
- puw:Object.freeze({count:4,period:8.8,spacing:72,maxRun:2.35,fallTime:.64,velocityRetention:.32,damage:110,radius:68})
+ puw:Object.freeze({count:4,period:8.8,spacing:72,maxRun:2.35,fallTime:.64,velocityRetention:.32,damage:110,radius:78})
 });
 const worldOf=p=>p.combatWorld?.()||p.world||p;
 const clock=p=>worldOf(p).t||0;
@@ -28,7 +29,11 @@ function ballistic(x,y,a,speed,life,damage,collisionRadius,id){
 function tickLePrieur(p,now,{cue,sound,emit}){
  const state=secretWeaponEffect(p,ROCKET),balance=SECRET_ORDNANCE.rocket;
  if(state.remaining==null){
-  if(state.readyAt>now)return;
+  if(state.readyAt>now||state.searchAt>now)return;
+  const point=wimperisTarget(p,{range:balance.range,cone:balance.cone,speed:balance.speed});
+  if(!point){state.searchAt=now+.12;return;}
+  const offset=angleDelta(Math.atan2(point.y-p.y,point.x-p.x),p.a);
+  state.aimOffset=Math.max(-.21,Math.min(.21,offset));
   state.readyAt=now+balance.period;
   state.remaining=balance.count;
   state.nextLaunch=now;
@@ -36,12 +41,12 @@ function tickLePrieur(p,now,{cue,sound,emit}){
  if(state.nextLaunch>now)return;
  const index=balance.count-state.remaining,side=index%2?-1:1,rack=Math.floor(index/2);
  const width=p.bomberTransfer?.hullWidth?Math.min(1.7,p.bomberTransfer.hullWidth/31):1;
- const a=p.a+side*(.027+.052*rack),pos=mount(p.x,p.y,p.a,13,(13+6*rack)*side*width);
+ const a=p.a+(state.aimOffset||0)+side*(.020+.032*rack),pos=mount(p.x,p.y,p.a,13,(13+6*rack)*side*width);
  const round=ballistic(pos.x,pos.y,a,balance.speed,balance.life,power(p,balance.damage),8,ROCKET);
  emit(p,{...round,rocket:true});
  cue(p,'lePrieurIgnition',pos,{a,slot:index,life:.44});
  sound(p,'secretLePrieurIgnition');
- if(--state.remaining===0){delete state.remaining;delete state.nextLaunch;}
+ if(--state.remaining===0){delete state.remaining;delete state.nextLaunch;delete state.aimOffset;}
  else state.nextLaunch+=balance.stagger;
 }
 
@@ -98,7 +103,7 @@ export function tickSecretOrdnance(p,dt,previous,fx){
 export function clearSecretOrdnanceTransient(p){
  previousPuwPose.delete(p);
  const rocket=p.secretWeaponState?.effects?.[ROCKET],puw=p.secretWeaponState?.effects?.[PUW];
- if(rocket){delete rocket.remaining;delete rocket.nextLaunch;}
+ if(rocket){delete rocket.remaining;delete rocket.nextLaunch;delete rocket.aimOffset;delete rocket.searchAt;}
  if(puw){delete puw.remaining;delete puw.nextDistance;delete puw.runUntil;}
 }
 
@@ -124,7 +129,9 @@ export function fireSecretDavis(p,baseDamage,{cue,sound,emit}){
  if(!point)return false;
  const target=point.target.stageBossBody||point.target;
  const lead=Math.min(.65,Math.hypot(point.x-p.x,point.y-p.y)/balance.speed);
- const vx=Number.isFinite(target.vx)?target.vx:0,vy=Number.isFinite(target.vy)?target.vy:0;
+ const moving=!target.stationary&&!point.target.stageBossBody,travel=moving?(target.flightSpeed??target.speed??0):0;
+ const vx=Number.isFinite(target.vx)?target.vx:Math.cos(target.a||0)*travel;
+ const vy=Number.isFinite(target.vy)?target.vy:Math.sin(target.a||0)*travel;
  const wanted=Math.atan2(point.y+vy*lead-p.y,point.x+vx*lead-p.x);
  const a=p.a+Math.max(-balance.cone,Math.min(balance.cone,angleDelta(wanted,p.a)));
  const front=mount(p.x,p.y,a,p.bomberTransfer?.front??38),back=mount(p.x,p.y,a,-(p.bomberTransfer?.rear??25));

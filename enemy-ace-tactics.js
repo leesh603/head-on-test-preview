@@ -48,6 +48,10 @@ export const ENEMY_ACE_PROFILES=Object.freeze({
 // speed as any defensive turn does (the overshoot is the player's risk) and comes back round
 // to re-engage. No speed, health, damage or accuracy change; pilots with a signature defence
 // (scissors, roll, reversal, rear gun, circle, yo-yo) keep flying it, only sooner.
+// A duel ace (dogfight-operation.js) turns close to a player's rate (~4-4.6 rad/s), so a tail
+// is earned by flying, not by out-turning a slower aircraft.
+export const DUEL_TURN_CAP=3.5,DUEL_BREAK_CAP=4.1;
+export const DUEL_REVERSAL=Object.freeze({range:300,hold:2,cooldown:3.2,duration:.85,throttle:.55,turn:5.2});
 export const ACE_PRESSED_BREAK=Object.freeze({range:260,hitWindow:.6,cooldown:2.6,duration:1,maxDuration:2.4,turn:1.5,throttle:.6,snapCone:.9,closeRange:170,turnCap:3.2});
 const OWN_DEFENSE=new Set(['SCISSORS','ROLL','REVERSAL','REAR_GUN','CIRCLE','YOYO']);
 export function tacticalAce(e){return !!(alive(e)&&ENEMY_ACE_PROFILES[e.bossPilot]&&!e.stageBossBody&&!e.bossMinion&&!e.encounterId&&!e.escortLeaderId&&!e.formationLeader)}
@@ -138,13 +142,24 @@ function decide(g,e,s,p,q){
  const out=q.d>Math.max(750,Math.hypot(g.viewWidth||960,g.viewHeight||700)*.85);
  if(out&&s.state!=='APPROACH'&&s.state!=='REENGAGE'){enter(g,e,s,'REENGAGE',1.1,q.bearing);return}
  if(s.signatureUntil>now)return;
+ // Duel ace: a pursuer that hangs on its six for DUEL_REVERSAL.hold seconds gets a
+ // reversal (the top-down stand-in for an Immelmann/split-S): a throttled half turn
+ // that makes a close pursuer overshoot.
+ if(e.dogfightAce){
+  s.duelPursued=q.pursued&&q.d<DUEL_REVERSAL.range?(s.duelPursued||0)+.25:0;
+  if(s.duelPursued>=DUEL_REVERSAL.hold&&now>=(s.duelReversalReady||0)){
+   s.duelPursued=0;s.duelReversalReady=now+DUEL_REVERSAL.cooldown;e.duelReversals=(e.duelReversals||0)+1;s.side=Math.sign(diff(q.bearing,e.a))||s.side;
+   s.duelReversalUntil=now+DUEL_REVERSAL.duration;s.duelReversalHeading=e.a+s.side*Math.PI;
+   enter(g,e,s,'DEFEND',DUEL_REVERSAL.duration,s.duelReversalHeading);return;
+  }
+ }
  if((q.pursued||p.tactic==='ACROBAT'&&s.grazeUntil>now)&&now>=s.defenseReady&&s.state!=='DEFEND'&&s.state!=='RECOVER'){
-  s.defenseReady=now+4.5+p.recovery;
+  s.defenseReady=now+(e.dogfightAce?1.6+p.recovery*.5:4.5+p.recovery);
   enter(g,e,s,'DEFEND',p.defense==='SCISSORS'?1.65:1.05,e.a+s.side*.75);return;
  }
- if(q.pursued&&q.d<ACE_PRESSED_BREAK.range&&now-s.lastHit<ACE_PRESSED_BREAK.hitWindow&&now>=(s.breakReady||0)&&
-  (s.state!=='DEFEND'||!s.pressedBreak&&p.defense==='EXTEND')){
-  s.breakReady=now+ACE_PRESSED_BREAK.cooldown;s.pressedBreak=true;
+ if(q.pursued&&q.d<ACE_PRESSED_BREAK.range&&(e.dogfightAce||now-s.lastHit<ACE_PRESSED_BREAK.hitWindow)&&now>=(s.breakReady||0)&&
+  (s.state!=='DEFEND'||!s.pressedBreak&&(p.defense==='EXTEND'||e.dogfightAce))){
+  s.breakReady=now+(e.dogfightAce?1.4:ACE_PRESSED_BREAK.cooldown);s.pressedBreak=true;
   // Break toward the side the pursuer sits on: the turn opens the angle fastest.
   s.side=Math.sign(diff(q.bearing,e.a))||s.side;
   enter(g,e,s,'DEFEND',OWN_DEFENSE.has(p.defense)?(p.defense==='SCISSORS'?1.65:1.05):ACE_PRESSED_BREAK.duration,e.a+s.side*.75);return;
@@ -162,6 +177,8 @@ function decide(g,e,s,p,q){
    else if(s.setupOpportunity>3.2)enter(g,e,s,'DISENGAGE',1.25,e.a+s.side*.6);
    break;
   case 'ATTACK':
+   // A duel ace (dogfight-operation.js) presses a firing position instead of breaking off.
+   if(e.dogfightAce&&q.d<400&&q.angle<.8&&now-s.since<5.5){s.until=now+.3;break}
    if(p.tactic==='HUNT'&&q.tail&&q.angle<.65&&q.d<330&&now-s.since<4.5){s.until=now+.3;break}
    if(p.tactic==='LOW_PRESSURE'&&q.d<210&&s.energy>.78&&now-s.since<3.8){s.until=now+.35;break}
    enter(g,e,s,'DISENGAGE',1.05+(p.defense==='EXTEND'?.45:0),e.a+s.side*.2);break;
@@ -185,6 +202,7 @@ function decide(g,e,s,p,q){
 }
 
 function desiredHeading(g,e,s,p,q){
+ if(e.dogfightAce&&s.duelReversalUntil>nowOf(g))return s.duelReversalHeading;
  const {o,d,bearing}=q,now=nowOf(g),ca=Math.cos(o.a),sa=Math.sin(o.a),side=s.side;
  if(s.signatureUntil>now){
   if(p.defense==='SCISSORS'||p.defense==='ROLL')return s.skillHeading+side*Math.sin((now-s.signatureAt)*4)*.9;
@@ -205,6 +223,7 @@ function desiredHeading(g,e,s,p,q){
   return bearing+side*.3;
  }
  if(s.state==='ATTACK'){
+  if(e.dogfightAce)return bearing+side*(q.tail?.02:.08);
   if(['HUNT','LOW_PRESSURE','SUSTAINED_TURN','BREAK_THROUGH','LAST_STAND'].includes(p.tactic))return bearing+side*(q.tail?.02:.12);
   if(p.tactic==='CIRCLE_COVER')return bearing+side*.55;
   return s.heading;
@@ -277,11 +296,12 @@ export function aceTacticalSteering(g,e,contact,dt,baseTurn,planes){
  // figure the player's copy of that aircraft uses) instead of the cruise-combat 66%, capped
  // well under a player's real rate (~4-4.6 rad/s) so the tail can still be held by flying.
  const pressedBreak=s.state==='DEFEND'&&s.pressedBreak&&baseTurn>0,airframeTurn=h.turn??plane.turn??3;
- const turn=pressedBreak?Math.min(ACE_PRESSED_BREAK.turnCap,Math.max(.45,airframeTurn)*clamp(handling,.75,1.12)*(delta<0?(h.left??1):1))
-  :Math.min(2.25,Math.max(0,authority)*(e.aceTurnMultiplier||1),Math.max(.45,airframeTurn*.66)*clamp(handling,.75,1.12)*(delta<0?(h.left??1):1)*(e.aceTurnMultiplier||1));
+ const duelReversal=!!(e.dogfightAce&&s.duelReversalUntil>now&&baseTurn>0);
+ const turn=duelReversal?DUEL_REVERSAL.turn:pressedBreak?Math.min(e.dogfightAce?DUEL_BREAK_CAP:ACE_PRESSED_BREAK.turnCap,Math.max(.45,airframeTurn)*clamp(handling,.75,1.12)*(delta<0?(h.left??1):1))
+  :Math.min(e.dogfightAce?DUEL_TURN_CAP:2.25,Math.max(0,authority)*(e.aceTurnMultiplier||1),Math.max(.45,airframeTurn*.66)*clamp(handling,.75,1.12)*(delta<0?(h.left??1):1)*(e.aceTurnMultiplier||1));
  const effort=turn>0?clamp(Math.abs(delta)/Math.max(.001,turn*step),0,1):0;
- const slowing=pressedBreak?ACE_PRESSED_BREAK.throttle:s.state==='DEFEND'&&p.defense!=='EXTEND'?.8:s.state==='SETUP'&&p.tactic==='PRECISION'?.9:1;
- const target=clamp(slowing-(h.drag??.18)*effort*effort,pressedBreak?ACE_PRESSED_BREAK.throttle-.05:.65,1),rate=target<s.energy?1.8:(h.recovery??1)*(personality.acceleration??1);
+ const slowing=duelReversal?DUEL_REVERSAL.throttle:pressedBreak?ACE_PRESSED_BREAK.throttle:s.state==='DEFEND'&&p.defense!=='EXTEND'?.8:s.state==='SETUP'&&p.tactic==='PRECISION'?.9:1;
+ const target=clamp(slowing-(h.drag??.18)*effort*effort,duelReversal?DUEL_REVERSAL.throttle-.05:pressedBreak?ACE_PRESSED_BREAK.throttle-.05:.65,1),rate=target<s.energy?1.8:(h.recovery??1)*(personality.acceleration??1);
  s.energy+=(target-s.energy)*(1-Math.exp(-rate*step));e.energySpeed=s.energy;
  // Retain the existing short dash budget, with finite acceleration/deceleration.
  const dashTarget=e.bossDash>0&&!defensiveSkill?3:1;

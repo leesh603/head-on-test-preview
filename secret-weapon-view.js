@@ -12,19 +12,19 @@ const SECRET_BRIEF=Object.freeze({
  vickersPomPom:['37mm 자동 기관포를 연사합니다.','Fires a rapid 37 mm automatic cannon.'],
  eliteAirWing:['에이스 조종사들이 편대기로 합류합니다.','Ace pilots fly as your wingmen.'],
  longRangeBombers:['아군 중폭격기 편대가 함께 폭격합니다.','A heavy bomber flight bombs with you.'],
- sn1650:['신호탄 세 발로 1,650파운드 폭탄을 부릅니다.','Three flares call a 1,650 lb bomb.'],
- fliegerpfeil:['쿠퍼 폭탄에서 강철 화살이 쏟아집니다.','Cooper bombs rain steel darts.'],
+ sn1650:['첫 표적 지정에 1,650파운드 폭탄을 부릅니다.','Call a 1,650 lb bomb on your first designation.'],
+ fliegerpfeil:['쿠퍼 폭탄에서 전방으로 강철 화살이 쏟아집니다.','Cooper bombs rake the attack lane with steel darts.'],
  grunkreuzBarrage:['녹십자 독가스와 연막을 퍼뜨립니다.','Spreads Green Cross gas and smoke.'],
  farnboroughFirechain:['불붙은 케이블이 근처 적기로 번집니다.','A burning cable whips to nearby enemies.'],
  badinBreakthrough:['고속 돌파 때 날개 뒤에 소용돌이를 남깁니다.','High-speed runs leave wingtip vortices.'],
  nesterovRam:['적기에 들이받아 부숩니다.','Ram enemy aircraft to wreck them.'],
  explosiveArmor:['맞으면 장갑판이 폭탄을 흩뿌립니다.','Struck armor scatters bombs.'],
- villarPerosa:['쌍열 기관단총으로 가까운 적기를 쏩니다.','A twin-barrel gun bursts at close enemies.'],
+ villarPerosa:['가까운 적 에이스를 쌍열 점사로 몰아붙입니다.','Twin-barrel bursts hunt nearby enemy aces.'],
  ketteringBug:['무인 비행 폭탄을 날려 보냅니다.','Launches a pilotless flying bomb.'],
  rankenExplosiveDarts:['뒤쫓는 적기에 작렬 다트를 쏩니다.','Fires exploding darts at pursuers.'],
  lePrieurSalvo:['날개의 르 프리외르 로켓 8발을 쏩니다.','Fires eight wing-strut Le Prieur rockets.'],
  davisRecoilless:['무반동포로 앞뒤 동시에 포탄을 쏩니다.','A recoilless gun fires fore and aft.'],
- salamanderArmor:['장갑 동체로 내구도가 크게 늘어납니다.','An armored fuselage adds durability.'],
+ salamanderArmor:['장갑으로 탄을 버티고 더 자주 수리합니다.','Armor absorbs gunfire and lets you repair more often.'],
  puw50:['50kg 폭탄 네 발을 줄지어 떨어뜨립니다.','Drops a stick of four 50 kg bombs.'],
  siemensHalske:['반전 로터리 엔진이 선회 중 속도를 지킵니다.','A counter-rotary engine holds speed in turns.']
 });
@@ -51,15 +51,16 @@ function badgeState(recipe,p,g,en){
  }
  if(id==='sn1650'||id==='fliegerpfeil'){
   if(e.activeUntil>now)return [1,(e.activeUntil-now).toFixed(1)+'s'];
-  const count=e.count||0;
+  const count=e.count||0,total=id==='fliegerpfeil'?3:2;
   const left=id==='fliegerpfeil'?p.wwiCooperCooldown:p.wwiVeryCooldown;
-  return [count/3,count+'/3'+(left>0?' · '+Math.ceil(left)+'s':'')];
+  if(id==='sn1650'&&!e.hasStruck)return cooling(left||0,9);
+  return [count/total,count+'/'+total+(left>0?' · '+Math.ceil(left)+'s':'')];
  }
  if(id==='badinBreakthrough')return [1,''];
- if(id==='explosiveArmor'||id==='farnboroughFirechain')return cooling((e.readyAt||0)-now,id==='explosiveArmor'?15:6);
+ if(id==='explosiveArmor'||id==='farnboroughFirechain')return cooling((e.readyAt||0)-now,id==='explosiveArmor'?15:3.2);
  if(id==='nesterovRam'){const speed=secretRamSpeed(p);return [speed<0?.3:1,speed<0?waiting:ready];}
  if(id==='villarPerosa')return e.remaining>0?[1,en?'BURST':'점사']:cooling(e.delay||0,.73);
- if(id==='ketteringBug')return e.activeUntil>now?[1,en?'FLIGHT':'비행 중']:cooling(Math.max((e.readyAt||0)-now,p.bomberTimer||0),25);
+ if(id==='ketteringBug')return e.activeUntil>now?[1,en?'FLIGHT':'비행 중']:cooling(p.bomberTimer||0,Math.max(10,18-2*((p.bomberLevel||1)-1)));
  if(id==='rankenExplosiveDarts')return cooling(p.rankinShrapnelTimer||0,3.2);
  if(id==='eliteAirWing'||id==='longRangeBombers'){
   const bomber=id==='longRangeBombers',wings=(g.allies||[]).filter(w=>(bomber?w.secretBomber:w.secretAce)&&w.ownerId===(p.id||'p1')&&w.life>0&&!w.wingWithdrawal);

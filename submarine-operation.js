@@ -3,7 +3,7 @@ import {syncIntrusionTarget} from './intrusion-boss-host.js';
 import {intrusionArtReady, intrusionLayout, intrusionMuzzle, prepareIntrusionArt} from './intrusion-boss-art.js';
 import {maritimeWeaponsReady, revealMaritimeDecoy} from './maritime-intrusion.js';
 import {queueArtilleryMuzzle} from './artillery-fx.js?v=20261026';
-import {SPECIAL_OPERATION_LIMIT} from './special-operations.js?v=tension20261107';
+import {SPECIAL_OPERATION_LIMIT, SPECIAL_OPERATION_PERISCOPE as SCOPE} from './special-operations.js?v=tension20261107';
 
 const contacts = ['U-35', 'U-38', 'U-139'];
 const live = vessel => vessel.hp > 0 && !vessel.expired && !vessel.crashing;
@@ -12,8 +12,8 @@ const ahead = (x,y,a,forward,side=0) => ({x:x+Math.cos(a)*forward-Math.sin(a)*si
 const percent = vessel => Math.ceil(100*vessel.hp/vessel.maxHp);
 
 export const submarineOperationBriefing = faction => faction==='central'
- ? ['유보트 전대 지원','U-139를 엄호하고 대잠 초계기를 격추하세요. 위장을 푼 Q-Ship의 함포를 제압해 매복을 돌파하세요.','노획 특수장비','U-boat squadron support','Cover U-139, intercept the patrol aircraft and silence the Q-ship when it opens its gun covers.','Captured equipment']
- : ['유보트 전대 격퇴','수송선 두 척 중 최소 한 척을 지키세요. 어뢰를 쏘는 잠수함을 부상 중에 공격하고 기함 U-139를 격침하세요.','노획 특수장비','Repel the U-boat squadron','Keep at least one transport afloat. Hit the submarines on the surface and sink the flagship U-139.','Captured equipment'];
+ ? ['유보트 전대 지원','U-139를 엄호하고 초계기와 Q-Ship을 제압하세요.','노획 특수장비','U-boat squadron support','Cover U-139 and silence the patrols and the Q-ship.','Captured equipment']
+ : ['유보트 전대 격퇴','잠항한 유보트는 잠망경 위를 낮게 날면 떠오릅니다. 수송선을 지키며 격침하세요.','노획 특수장비','Repel the U-boat squadron','Fly low over a periscope to force the U-boat up. Guard the transports and sink them.','Captured equipment'];
 
 export function startSubmarineOperation(game,battle,player){
  const escort=battle.faction==='central',a=battle.heading;
@@ -101,6 +101,41 @@ function stepSurfacePressure(game,battle,e,dt,spawnAir){
  naval.pressure=naval.pressure.filter(h=>h.age<h.warning+.35);
 }
 
+// Periscope hunt (Entente): runs after the contact's own phase step. Unforced, a surfaced
+// U-boat dives after SCOPE.window s and stays under for SCOPE.hide s, showing only its
+// wake. A pilot holding over the wake for SCOPE.markTime s forces it up and pins it for
+// SCOPE.pinned s. Diving control knocked out (hp 0) already keeps it up on its own.
+function setPhase(e,phase){const n=e.naval;n.phase=phase;n.phaseAge=0;e.shotCues=[];e.hazards=[];}
+export function stepPeriscopeHunt(game,battle,e,dt){
+ const n=e?.naval;if(!n||e.phase!=='active'||!e.contactPlaced)return;
+ const fresh=battle.naval.hunt?.id!==e.encounterId;
+ const hunt=battle.naval.hunt=fresh?{id:e.encounterId,mark:0,hidden:0,pinnedUntil:0,marks:battle.naval.hunt?.marks||0}:battle.naval.hunt;
+ // Each contact makes its approach at periscope depth.
+ if(fresh&&n.phase==='surfaced'){n.cycle=(n.cycle||0)+1;n.travelAngle=e.a;setPhase(e,'diving');return;}
+ const now=battle.elapsed,pilots=[game,...(game.players||[])].filter(p=>p&&p.hp>0&&p.status!=='downed');
+ const over=pilots.some(p=>distance(p,e)<=SCOPE.markRadius);
+ hunt.over=false;
+ if(n.phase==='surfaced'){
+  hunt.mark=0;hunt.hidden=0;
+  const limit=now<hunt.pinnedUntil?Infinity:SCOPE.window;
+  if(n.phaseAge>=limit&&!(e.parts?.dive_control?.hp<=0)&&!e.hazards?.some(h=>!h.done)){
+   n.cycle=(n.cycle||0)+1;n.travelAngle=e.a+(n.cycle%2?1:-1)*.35;setPhase(e,'diving');
+  }
+  return;
+ }
+ if(n.phase==='surfacing')return;
+ hunt.hidden+=dt;hunt.over=over;
+ hunt.mark=over?hunt.mark+dt:Math.max(0,hunt.mark-dt*.5);
+ if(hunt.mark>=SCOPE.markTime){
+  hunt.mark=0;hunt.marks=(hunt.marks||0)+1;hunt.pinnedUntil=now+SCOPE.pinned+1.2;
+  setPhase(e,'surfacing');
+  game.event?.('operationMark','');
+  return;
+ }
+ // Hold it under until the hide time runs out (its own clock would surface it sooner).
+ if(n.phase==='submerged'&&hunt.hidden<SCOPE.hide)n.phaseAge=Math.min(n.phaseAge,.5);
+}
+
 export function tickSubmarineOperation(game,battle,player,dt,spawnAir){
  const naval=battle.naval,stage=game.stageBoss.stages;
  advanceShips(naval,battle.elapsed,dt);
@@ -124,6 +159,7 @@ export function tickSubmarineOperation(game,battle,player,dt,spawnAir){
   encounter.operationTimeLeft=SPECIAL_OPERATION_LIMIT-battle.elapsed;
   stepIntrusion(game,dt,{phase:'operation-active',stageIndex:stage.stageIndex,remaining:SPECIAL_OPERATION_LIMIT-battle.elapsed,
    artReady:id=>typeof Image==='undefined'||intrusionArtReady(id)});
+  if(!naval.escort){stepPeriscopeHunt(game,battle,encounter,dt);naval.contactPhase=encounter.phase==='active'?encounter.naval?.phase:null;}
   syncIntrusionTarget(game);
  }
  if(naval.escort)stepSurfacePressure(game,battle,encounter,dt,spawnAir);
@@ -141,8 +177,20 @@ export function submarineOperationCard(battle,en){
  const naval=battle.naval,flagship=naval.ships[0],time=Math.max(0,Math.ceil(SPECIAL_OPERATION_LIMIT-battle.elapsed));
  const status=naval.escort?`U-139 ${percent(flagship)}% · ${en?'Patrol aircraft':'대잠 초계기'} ${battle.enemies.filter(live).length}`
   : `${en?'Transports':'수송선'} ${naval.ships.filter(live).length}/2 · ${en?'Submarines sunk':'격침'} ${naval.contactIndex}/3`;
- const escortText=naval.contactIndex?(en?'Clear the remaining patrol aircraft':'남은 대잠 초계기를 격추하세요'):(en?'Cover U-139 · Intercept patrol aircraft':'U-139 엄호 · 대잠 초계기 요격');
+ const escortText=naval.contactIndex?(en?'Down the patrols':'초계기 격추'):(en?'Cover U-139':'U-139 엄호');
  return {title:submarineOperationBriefing(battle.faction)[en?3:0],
-  objective:naval.escort?escortText:en?'Protect the transports · Strike on surfacing':'수송선을 지키고 부상한 유보트를 공격하세요',
+  objective:naval.escort?escortText:huntObjective(battle,en),
   meta:`${status} · ${time}${en?' s':'초'}`,urgent:time<=12||naval.escort&&flagship.hp<.3*flagship.maxHp};
+}
+
+function huntObjective(battle,en){
+ const naval=battle.naval,e=battle.naval.hunt,phase=naval.ownerId?naval.contactPhase:null;
+ if(phase==='submerged'||phase==='diving'){
+  const pct=Math.floor(100*Math.min(1,(e?.mark||0)/SCOPE.markTime));
+  return e?.over?(en?`Marking periscope · ${pct}%`:`잠망경 표시 · ${pct}%`):(en?'Find the periscope':'잠망경 추적');
+ }
+ if(phase==='surfaced'||phase==='surfacing')return battle.elapsed<(e?.pinnedUntil||0)
+  ?(en?`Surfaced · attack · ${Math.ceil(e.pinnedUntil-battle.elapsed)} s`:`부상 · 공격 · ${Math.ceil(e.pinnedUntil-battle.elapsed)}초`)
+  :(en?'Surfaced · attack':'부상 · 공격');
+ return en?'Guard the transports':'수송선 엄호';
 }

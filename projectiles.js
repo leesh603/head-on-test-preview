@@ -1,3 +1,4 @@
+import {drawCombatSprite} from './combat-sprite-draw.js';
 import {canvasCullView,outsideCanvas} from './render-culling.js';
 import {drawWhiteFlightRound} from './goering-whiteflight-fx.js';
 import {drawGunSignature,gunSignatureId,drawProjectileTactic} from './gun-signatures.js';
@@ -54,7 +55,7 @@ export function tracerBolt(color,len=20,wid=5){
 }
 export function drawTracerBolt(c,x,y,angle,color,len=20,wid=5,alpha=1){
  const spr=tracerBolt(color,len,wid);c.save();c.translate(x,y);c.rotate(angle);
- if(spr){c.globalAlpha=alpha;c.drawImage(spr,2-len-spr.pad,-spr.height/4,spr.width/2,spr.height/2);}
+ if(spr){c.globalAlpha=alpha;drawCombatSprite(c,'projectile',spr,2-len-spr.pad,-spr.height/4,spr.width/2,spr.height/2);}
  else{c.globalAlpha=.5*alpha;c.strokeStyle=color;c.lineWidth=Math.max(1.4,wid*.4);c.beginPath();c.moveTo(-len,0);c.lineTo(0,0);c.stroke();c.globalAlpha=alpha;c.strokeStyle='#fff6e0';c.lineWidth=Math.max(1,wid*.22);c.beginPath();c.moveTo(-len*.35,0);c.lineTo(0,0);c.stroke();}
  c.restore();
 }
@@ -190,7 +191,7 @@ export function drawEnemyProjectile(c,b,x,y,t=0,screenScale=1){
  // with the player's orange→white rounds — crimson bolt, warm-white core, soft dark bed.
  if(FXS&&kind!=='railgun'&&kind!=='rocket'){
   const [len,wid]=ENEMY_BOLTS[kind]||ENEMY_BOLTS.scout,k=kind==='boss'?Math.max(1,1/Math.max(.35,screenScale)):1,spr=enemyBolt(len,wid);
-  if(spr){c.scale(k,k);c.drawImage(spr,2-len-spr.pad,-spr.height/4,spr.width/2,spr.height/2);c.restore();return}
+  if(spr){c.scale(k,k);drawCombatSprite(c,'projectile',spr,2-len-spr.pad,-spr.height/4,spr.width/2,spr.height/2);c.restore();return}
  }
  if(kind==='boss'){
   const k=Math.max(1,1/Math.max(.35,screenScale));
@@ -236,7 +237,7 @@ export function drawCannonProjectile(c,b,x,y){
  if(cannonAtlas&&cannonAtlas.complete&&cannonAtlas.naturalWidth){
   const sw=cannonAtlas.naturalWidth/2,sh=cannonAtlas.naturalHeight,dw=cow?18:moteur?15:20,dh=cow?35:moteur?34:49;
   c.imageSmoothingEnabled=false;c.rotate(Math.PI/2);
-  c.drawImage(cannonAtlas,cow?0:sw,0,sw,sh,-dw/2,-dh*.42,dw,dh);
+  drawCombatSprite(c,'projectile',cannonAtlas,cow?0:sw,0,sw,sh,-dw/2,-dh*.42,dw,dh);
  }else{
   const len=cow?16:13,w=cow?6:5;
   c.globalAlpha=.28;c.fillStyle='#cbc8b8';c.fillRect(-len-15,-1,13,2);

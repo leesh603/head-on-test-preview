@@ -439,17 +439,43 @@ function lightSprite(){
 }
 function drawFirelight(c,world,s,point,visible){
  const sprite=lightSprite();if(!sprite)return;
- const max=world.viewWidth<=720?FIRELIGHT.compactLights:FIRELIGHT.lights,a0=c.globalAlpha,op=c.globalCompositeOperation;let n=0;
- const lamp=(wx,wy,r,alpha)=>{if(n>=max||!(alpha>.02)||!visible(wx,wy))return;const [x,y]=point(wx,wy);c.globalAlpha=Math.min(1,alpha);c.drawImage(sprite,x-r,y-r,r*2,r*2);n++};
- c.globalCompositeOperation='lighter';
- for(const f of world.combatFX||[]){if(!(f.maxLife>0)||f.side==='smoke')continue;const k=clamp(f.life/f.maxLife);lamp(f.x,f.y,(f.radius||30)*2.2+40,k*k*FIRELIGHT.blast)}
- const flicker=.86+.14*Math.sin(s.time*31);
- for(const e of world.enemies||[])if(e.hp>0&&e.burnTime>0)lamp(e.x,e.y,(e.surface?150:104),FIRELIGHT.burn*flicker);
- for(const w of s.wrecks)if(w.style==='fire'&&!w.crashed)lamp(w.x,w.y,96,FIRELIGHT.burn*flicker);
+ const compact=world.viewWidth<=720,max=compact?FIRELIGHT.compactLights:FIRELIGHT.lights;
+ const lightMuzzles=world.viewWidth>720;
+ const alphaBefore=c.globalAlpha,operationBefore=c.globalCompositeOperation;
+ let n=0;
+ // Keep the existing draw order and blend strengths. A saturated budget
+ // needs no further candidate tests or muzzle positions.
+ const lamp=(wx,wy,r,alpha)=>{
+  if(!(alpha>.02)||!visible(wx,wy))return false;
+  const [x,y]=point(wx,wy);
+  if(n===0)c.globalCompositeOperation='lighter';
+  c.globalAlpha=Math.min(1,alpha);
+  c.drawImage(sprite,x-r,y-r,r*2,r*2);
+  return ++n===max;
+ };
+ for(const f of world.combatFX||[]){
+  if(!(f.maxLife>0)||f.side==='smoke')continue;
+  const k=clamp(f.life/f.maxLife);
+  if(lamp(f.x,f.y,(f.radius||30)*2.2+40,k*k*FIRELIGHT.blast))break;
+ }
+ if(n<max){
+  const burn=FIRELIGHT.burn*(.86+.14*Math.sin(s.time*31));
+  for(const e of world.enemies||[])if(e.hp>0&&e.burnTime>0&&lamp(e.x,e.y,e.surface?150:104,burn))break;
+  if(n<max)for(const w of s.wrecks)if(w.style==='fire'&&!w.crashed&&lamp(w.x,w.y,96,burn))break;
+ }
  // Gun muzzles fire almost every frame: on a phone-sized view they are left unlit.
- if(world.viewWidth>720)for(const p of world.players||[world])if(p.hp>0&&p.muzzleFlash>0){const [x,y]=localPoint(p,30,0);lamp(x,y,70,clamp(p.muzzleFlash/.055)*FIRELIGHT.muzzle)}
- if(world.viewWidth>720)for(const e of world.enemies||[])if(e.hp>0&&e.muzzleFlash>0&&!e.surface){const [x,y]=localPoint(e,24,0);lamp(x,y,54,clamp(e.muzzleFlash/.09)*FIRELIGHT.enemyMuzzle)}
- c.globalAlpha=a0;c.globalCompositeOperation=op;
+ if(lightMuzzles&&n<max)for(const p of world.players||[world])if(p.hp>0&&p.muzzleFlash>0){
+  const [x,y]=localPoint(p,30,0);
+  if(lamp(x,y,70,clamp(p.muzzleFlash/.055)*FIRELIGHT.muzzle))break;
+ }
+ if(lightMuzzles&&n<max)for(const e of world.enemies||[])if(e.hp>0&&e.muzzleFlash>0&&!e.surface){
+  const [x,y]=localPoint(e,24,0);
+  if(lamp(x,y,54,clamp(e.muzzleFlash/.09)*FIRELIGHT.enemyMuzzle))break;
+ }
+ if(n>0){
+  c.globalAlpha=alphaBefore;
+  c.globalCompositeOperation=operationBefore;
+ }
 }
 // Read-only counters for tests and capture tooling.
 export function airWakeCounts(world){const s=worlds.get(world);if(!s)return null;let points=0;for(const e of s.ribbonOwners)points+=s.ribbons.get(e)?.pts.length||0;return{ribbonAircraft:s.ribbonOwners.length,ribbonPoints:points,whips:s.whips.length}}

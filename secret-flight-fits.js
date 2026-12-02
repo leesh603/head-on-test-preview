@@ -3,6 +3,7 @@ import {hasSecretWeapon,secretWeaponEffect} from './secret-weapons.js';
 export const SALAMANDER_HULL_FRACTION=.40;
 export const SALAMANDER_HULL_BONUS_CAP=96;
 const SALAMANDER='salamanderArmor',SIEMENS='siemensHalske';
+const siemensTracks=new WeakMap();
 const clamp=(value,min,max)=>Math.max(min,Math.min(value,max));
 
 export function salamanderBaseHull(p){return p.maxHp-(p.salamanderHullHp||0);}
@@ -30,9 +31,14 @@ export function stripSalamanderHull(p){
  delete p.salamanderHullHp;
 }
 
+export function salamanderArmorMultiplier(p,source){
+ const b=source?.bullet;
+ return hasSecretWeapon(p,SALAMANDER)&&b&&!b.flak&&!b.heavy&&!b.heavyShell&&!b.rocket&&!b.actualExplosion&&!b.blast&&!b.gas&&!b.signatureAttack&&!b.raidHeavy ? .82 : 1;
+}
+
 export function salamanderArmorContact(p,before,cue,sound){
  const source=p.damageSource,bullet=source?.bullet;
- if(!hasSecretWeapon(p,SALAMANDER)||!(before>p.hp)||!bullet||bullet.flak||bullet.heavy||bullet.heavyShell||bullet.rocket||bullet.actualExplosion||bullet.blast||bullet.gas)return;
+ if(!(before>p.hp)||salamanderArmorMultiplier(p,source)===1)return;
  const state=secretWeaponEffect(p,SALAMANDER);
  state.wear=Math.min(1,(state.wear||0)+clamp((before-p.hp)/Math.max(1,p.maxHp)*1.6,.09,.26));
  const heading=Math.atan2(bullet.vy||0,bullet.vx||0),ca=Math.cos(p.a),sa=Math.sin(p.a);
@@ -52,7 +58,7 @@ export function siemensTurnOutput(p,dt,steer,effort){
  const state=secretWeaponEffect(p,SIEMENS),direction=effort>=.18?Math.sign(steer):0;
  state.reversal=Math.max(0,(state.reversal||0)-dt);
  if(direction){
-  if(state.direction&&state.direction!==direction&&state.held>=.14){state.reversal=.32;state.reversalCue=true;}
+  if(state.direction&&state.direction!==direction&&state.held>=.14){state.reversal=.48;state.reversalCue=true;}
   state.held=direction===state.direction?Math.min(.65,(state.held||0)+dt):dt;
   state.direction=direction;
   state.coast=0;
@@ -78,16 +84,26 @@ export function tickSiemensFeedback(p,dt,cue,sound){
  state.soundDelay=Math.max(0,(state.soundDelay||0)-dt);
  if(state.reversalCue){
   delete state.reversalCue;
-  cue(p,'siemensReversal',p,{turnSide:state.direction||1,life:.38});
+  const track=[[p.x,p.y,p.a]];
+  const reversal=cue(p,'siemensReversal',p,{turnSide:state.direction||1,life:.48,track});
+  siemensTracks.set(p,{reversal,elapsed:0});
   sound(p,'secretSiemensReverse');
   state.soundDelay=.4;
  }else if(state.load>=.46&&state.coast===0&&state.soundDelay<=0){
   sound(p,'secretSiemensPower');
   state.soundDelay=.57;
  }
+ const trail=siemensTracks.get(p);
+ if(trail){
+  trail.elapsed+=dt;
+  if(trail.elapsed>trail.reversal.life){siemensTracks.delete(p);return;}
+  const points=trail.reversal.track,last=points.at(-1);
+  if(Math.hypot(p.x-last[0],p.y-last[1])>=13&&points.length<7)points.push([p.x,p.y,p.a]);
+ }
 }
 
 export function clearSecretFlightTransient(p,stage=false){
+ siemensTracks.delete(p);
  const effects=p.secretWeaponState?.effects;
  if(effects?.[SIEMENS])delete effects[SIEMENS];
  if(stage&&effects?.[SALAMANDER])delete effects[SALAMANDER];

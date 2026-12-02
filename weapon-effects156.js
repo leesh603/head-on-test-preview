@@ -1,3 +1,4 @@
+import {drawCombatSprite} from './combat-sprite-draw.js';
 import {drawRIICollapseFx} from './rii-destruction-fx.js';
 import {drawV1500CollapseFx} from './v1500-destruction-fx.js';
 import {drawBishopBombImpact} from './bishop-sortie-fx.js';
@@ -235,7 +236,7 @@ function drawAmatolBlastBase(c,f,x,y){
  const left=Math.round(sx*scaleX),top=Math.round(sy*scaleY);
  const right=Math.round((sx+sw)*scaleX),bottom=Math.round((sy+sh)*scaleY);
  c.save();c.globalAlpha*=Math.min(1,(1-q)*3);
- c.drawImage(amatolEffect,left,top,right-left,bottom-top,x-width/2,y-height/2,width,height);
+ drawCombatSprite(c,'fx',amatolEffect,left,top,right-left,bottom-top,x-width/2,y-height/2,width,height);
  c.restore();
 }
 

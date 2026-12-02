@@ -195,7 +195,8 @@ export function conciseEquipmentDescription(id,raw,locale='ko',translated=raw){
 }
 // Selection summaries prioritize the decision and its main cost, not a full parameter sheet.
 export const EQUIPMENT_CHOICE_COPY={
- "ironCross": ["액티브 강화 · 재사용 대기 −20%.", "Upgraded Active · cooldown −20%."],
+ "ironCross": ["액티브 스킬을 강화합니다.", "Enhances your active skill."],
+ "passiveMedal": ["패시브 스킬을 강화합니다.", "Enhances your passive skill."],
  "cooperRack": ["전방에 폭탄 2발을 투하합니다. 장착한 탄두 효과가 적용됩니다.", "Drops 2 bombs every 4s, carrying equipped payloads."],
  "buckinghamBelt": ["기관총과 폭발물로 적에게 불을 붙입니다.", "Three gun hits ignite; burns scale with weapon growth."],
  "spread": ["기관총 +1발(총 5발). 탄약 소모 증가.", "MG volley +1 (5 total max). Uses extra ammo."],

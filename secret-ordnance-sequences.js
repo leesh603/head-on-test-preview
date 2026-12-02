@@ -40,7 +40,7 @@ function lePrieurMounts(c,state,rack,width,now){
  }
 }
 
-function salamanderPlates(c,p,im,hit,now){
+function salamanderPlates(c,p,im,hit,repair,now){
  if(!im)return;
  const fit=p.bomberTransfer,length=(fit?.hullLength??38)*.85,beam=(fit?.hullWidth??29)*.75;
  const sw=im.naturalWidth/2,sh=im.naturalHeight;
@@ -51,6 +51,12 @@ function salamanderPlates(c,p,im,hit,now){
   c.save();c.translate(5-jolt*1.7,side*(beam*.25+jolt*3));
   c.rotate(RIGHT_ANGLE+side*jolt*.14);
   c.drawImage(im,side<0?0:sw,0,sw,sh,-beam*.25,-length/2,beam*.5,length);c.restore();
+  if(repair){
+   const phase=clamp((now-repair.at)/repair.life);
+   const sweep=side<0?phase:clamp((phase-.2)/.8);
+   fx(c,'armorSpark',17-26*sweep,side*beam*.28,19,8,side*RIGHT_ANGLE,
+    .88*Math.sin(sweep*Math.PI));
+  }
  }
  const wear=p.secretWeaponState.effects.salamanderArmor?.wear||0;
  for(let i=0;i<Math.floor(wear*5);i++){
@@ -60,8 +66,8 @@ function salamanderPlates(c,p,im,hit,now){
 
 function siemensEngine(c,state,im,now){
  if(!im)return;
- const load=state?.load||0,reversal=clamp((state?.reversal||0)/.32),compression=Math.sin(Math.PI*reversal);
- c.save();c.translate(24+compression*2.5,0);c.scale(.49+.08*compression,1);
+ const load=state?.load||0,reversal=clamp((state?.reversal||0)/.48),compression=Math.sin(Math.PI*reversal);
+ c.save();c.translate(24+compression*4,0);c.scale(.49+.13*compression,1);
  // Sh.III's cylinder bank and crank turn in opposite directions. Only the
  // engine is painted here; the existing airframe still owns the propeller.
  c.save();c.rotate(-now*13);c.drawImage(im,-13,-13,26,26);c.restore();
@@ -90,7 +96,8 @@ export function drawOrdnanceMounts(c,p,scale,time,sprites){
  const world=p.combatWorld?.()||p.world||p,now=world.t??time,e=p.secretWeaponState.effects||{};
  c.save();c.scale(scale,scale);
  if(hasSecretWeapon(p,'lePrieurSalvo'))lePrieurMounts(c,e.lePrieurSalvo,sprites['le-prieur-mount'],Math.min(1.7,(p.bomberTransfer?.hullWidth??31)/31),now);
- if(hasSecretWeapon(p,'salamanderArmor'))salamanderPlates(c,p,sprites['salamander-mount'],latestCue(world,p,'salamanderImpact'),now);
+ if(hasSecretWeapon(p,'salamanderArmor'))salamanderPlates(c,p,sprites['salamander-mount'],
+  latestCue(world,p,'salamanderImpact'),latestCue(world,p,'salamanderRepair'),now);
  if(hasSecretWeapon(p,'siemensHalske'))siemensEngine(c,e.siemensHalske,sprites['siemens-halske-rotor'],now);
  if(hasSecretWeapon(p,'puw50'))puwCradle(c,e.puw50,sprites['le-prieur-mount'],latestCue(world,p,'puwDrop'),now);
  c.restore();
@@ -124,17 +131,24 @@ export function drawOrdnanceRound(c,b,view,low){
   const bx=x+Math.cos(heading)*fore-Math.sin(heading)*side;
   const by=y+Math.sin(heading)*fore+Math.cos(heading)*side;
   drawPuwShadow(c,x+height*.59,y+height*.65,(32+8*fall)*z,heading,.16+.40*fall);
+  if(fall>.18){
+   const separation=Math.sin(Math.PI*fall),length=(15+23*separation)*z;
+   fx(c,'vaporTrail',bx-Math.cos(heading)*length*.54,by-Math.sin(heading)*length*.54,
+    length,6*z,heading,.68*separation);
+  }
   bombSprite(c,'puw',bx,by,49*z*(1-.28*fall),heading,1,1-.51*fall*fall);
   return true;
  }
  if(type==='lePrieurSalvo'){
   // A live rocket lays down a segmented corkscrew of spent propellant along
   // its actual velocity axis. The ordinary rocket renderer paints its nose.
-  const age=Math.max(0,SECRET_ORDNANCE.rocket.life-b.life),limit=Math.min(78,Math.hypot(b.vx,b.vy)*age);
+  const age=Math.max(0,SECRET_ORDNANCE.rocket.life-b.life),limit=Math.min(84,Math.hypot(b.vx,b.vy)*age);
+  if(age>.045)fx(c,'exhaust',x-Math.cos(a)*19*z,y-Math.sin(a)*19*z,31*z,7*z,a,.84);
   for(let i=1;i<=(low?2:4);i++){
    const d=i*17;if(d>limit)break;
    const offset=Math.sin(age*22-i*.9)*(1+i*.7);
-   fx(c,'smokePuff',x-(Math.cos(a)*d+Math.sin(a)*offset)*z,y-(Math.sin(a)*d-Math.cos(a)*offset)*z,(13+i*4)*z,(7+i*2)*z,a,.59-i*.09);
+   fx(c,'engineSmoke',x-(Math.cos(a)*d+Math.sin(a)*offset)*z,y-(Math.sin(a)*d-Math.cos(a)*offset)*z,
+    (16+i*5)*z,(6+i*2)*z,a,.69-i*.12);
   }
   return false;
  }
@@ -146,8 +160,8 @@ export function drawOrdnanceRound(c,b,view,low){
   }
   return true;
  }
- fx(c,'tracerCore',x-Math.cos(a)*11*z,y-Math.sin(a)*11*z,24*z,2.6*z,a,.84);
- fx(c,'bulletBrass',x,y,15*z,4*z,a,.98);
+ fx(c,'tracerCore',x-Math.cos(a)*16*z,y-Math.sin(a)*16*z,35*z,4.8*z,a,.9);
+ fx(c,'bulletBrass',x,y,18*z,5*z,a,.98);
  return true;
 }
 
@@ -161,17 +175,6 @@ export function drawOrdnanceCue(c,cue,age,view,low){
   // plate edge. The actual armor segment recoils independently on the plane.
   const h=a+Math.PI+(cue.side<0?-.88:.88),d=5+44*t;
   fx(c,'bulletBrass',x+Math.cos(h)*d*z,y+Math.sin(h)*d*z,13*z,4.5*z,h+t*9,fade);
-  break;
- }
- case 'siemensReversal': {
-  // Trace the short curved slipstream left as the loaded bank lets go.
-  // The sign comes from the simulated change of turn, not the screen axis.
-  const side=cue.turnSide||1,count=low?3:5;
-  for(let i=0;i<count;i++){
-   const q=(i+.5)/count,ph=.16+q*1.16,along=-11-46*q-17*t;
-   const across=side*(18+Math.sin(ph)*24-q*q*37+6*t),heading=a-side*(q-.35)*1.2;
-   fx(c,'vaporTrail',x+(Math.cos(a)*along-Math.sin(a)*across)*z,y+(Math.sin(a)*along+Math.cos(a)*across)*z,(16+q*5)*z,(6+q*3)*z,heading,fade*(.78-.23*q));
-  }
   break;
  }
  case 'davisImpact': {
@@ -188,7 +191,11 @@ export function drawOrdnanceCue(c,cue,age,view,low){
     fx(c,t<.57?'splashShell':'foamRing',x,y,size,size,a,Math.min(1,fade*1.5));
    }
   }else{
-   drawSecretWarArt(c,'earthPlume',x,y,r*(1.06+t*.8)*z,a,Math.min(1,fade*1.8));
+   const shift=(cue.slot%2?-1:1)*r*t*.26;
+   drawSecretWarArt(c,'earthPlume',x-Math.sin(a)*shift*z,y+Math.cos(a)*shift*z,
+    r*(.83+t*.57)*z,a,Math.min(1,fade*2.3));
+   if(age>.22)fx(c,'dirtBurst',x+Math.cos(a)*r*.24*t*z,y+Math.sin(a)*r*.24*t*z,
+    r*(.70+t*.55)*z,r*.38*z,a,.72*fade);
   }
   break;
  }

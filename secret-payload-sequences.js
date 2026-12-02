@@ -2,14 +2,15 @@ import {fx} from './fx-art.js?v=tame3';
 import {bombSprite} from './bomb-sprites.js?v=bomb20&perf=1029';
 import {drawIncendiaryFire} from './incendiary-fire.js';
 import {drawSecretWarArt} from './secret-impact-signatures.js';
+import {steelRainLaneOffset} from './secret-weapon-combat.js';
 
 const clamp=v=>Math.max(0,Math.min(1,v));
 const TAU=Math.PI*2;
 
-function cassetteLids(c,travel,angle,alpha){
+function cassetteLids(c,travel,angle,alpha,width=11){
  for(const side of [-1,1]){
   drawSecretWarArt(c,side<0?'steelLidLeft':'steelLidRight',side*(18+travel),0,
-   11,side*angle,alpha);
+   width,side*angle,alpha);
  }
 }
 function hook(c,art,x,y,width,a,alpha=1){
@@ -72,6 +73,8 @@ export function drawPayloadRound(c,b,world,view,art,low=false){
  const {sx,sy,z}=view,x=sx(b.x),y=sy(b.y),a=Math.atan2(b.vy,b.vx),size=z*(b.ammunitionScale||1);
  if(b.secretWeapon==='fliegerpfeil'){
   const speed=Math.hypot(b.vx,b.vy),band=clamp((speed-360)/160),width=(34+band*6)*size;
+  if(band>.4)fx(c,'vaporTrail',x-Math.cos(a)*17*size,y-Math.sin(a)*17*size,
+   (18+12*band)*size,4.5*size,a,.58);
   if(!drawSecretWarArt(c,'dartShaft',x,y,width,a))art.sprite(c,'flechetteDart',x,y,width,a);
   return true;
  }
@@ -88,7 +91,7 @@ export function drawPayloadRound(c,b,world,view,art,low=false){
    for(let i=1;i<=(low?4:7)&&i*stride<span*z;i++){
     const d=i*stride;
     const p=cablePoint(x0,y0,ex,ey,sag,d/(span*z));
-    fx(c,'fireSmall',p.x,p.y,12*z,6*z,p.a,.77);
+    fx(c,i===1?'flameTongue1':'fireSmall',p.x,p.y,(i===1?25:14)*z,(i===1?11:7)*z,p.a,.84);
    }
   }
  }
@@ -112,18 +115,18 @@ function steelRelease(c,cue,age,view,art,low){
  if(age>=.48)return;
  const opening=1-(1-t)**2,fade=Math.min(1,(1-t)*4);
  c.save();c.translate(x,y);c.rotate(a);c.scale(z,z);
- drawSecretWarArt(c,'steelTray',0,0,25,0,clamp(1-age/.22));
- cassetteLids(c,opening*28,opening*.44,fade);
+ drawSecretWarArt(c,'steelTray',-opening*16,0,30,-opening*.25,clamp(1-age/.32));
+ cassetteLids(c,opening*41,opening*1.12,fade,17);
  if(age<.23){
   const burst=age/.23;
-  fx(c,'armorSpark',0,0,44+burst*19,34,0,1-burst);
-  art.sprite(c,'flechetteBundle',0,0,36*(1-burst*.45),0,1-burst);
+  fx(c,'armorSpark',0,0,37+burst*18,22,Math.PI/2,1-burst);
+  art.sprite(c,'flechetteBundle',burst*12,0,34*(1-burst*.55),0,1-burst);
   // Release stencil is aligned with the emitted rounds. Only vapour marks the
   // muzzle lanes; all 24 pointed steel bodies are rendered from the bullet list.
   const count=low?4:8;
   for(let i=0;i<count;i++){
-   const h=(i*(24/count)+i%3)*Math.PI/12,d=14+burst*29;
-   fx(c,'gunSmoke',Math.cos(h)*d,Math.sin(h)*d,25+burst*18,7+burst*8,h,1-burst);
+   const h=steelRainLaneOffset(i*(24/count)),d=14+burst*29;
+   fx(c,'smokeTrail',Math.cos(h)*d,Math.sin(h)*d,28+burst*23,8+burst*7,h,.84*(1-burst));
   }
  }
  c.restore();
@@ -135,10 +138,11 @@ function embeddedDart(c,cue,age,world,view,art){
  const jolt=Math.sin(age*59)*Math.max(0,1-age/.25)*.20;
  if(age<.16){
   const t=age/.16;
-  fx(c,'ricochet',x,y,42*z,17*z,a,1-t);
+  fx(c,'ricochet',x,y,36*z,12*z,a,1-t);
   fx(c,'metalShard1',x-Math.cos(a+.65)*t*24*z,y-Math.sin(a+.65)*t*24*z,13*z,6*z,a-t*4,1-t);
  }
  const bx=x-Math.cos(a+jolt)*9*z,by=y-Math.sin(a+jolt)*9*z;
+ if(age>.09&&age<.39)fx(c,'smokeTrail',bx-Math.cos(a)*11*z,by-Math.sin(a)*11*z,21*z,6*z,a,fade*(1-(age-.09)/.30));
  if(!drawSecretWarArt(c,'dartShaft',bx,by,27*z,a+jolt,fade))art.sprite(c,'flechetteDart',bx,by,27*z,a+jolt,fade);
 }
 
@@ -184,6 +188,11 @@ function gasField(c,cue,age,view,art,low){
  for(const side of [-1,1]){
   const h=bearing+side*Math.PI/2,vent=12+5*Math.sin(8*age+side);
   fx(c,'gasSmall',cx+Math.cos(h)*vent*z,cy+Math.sin(h)*vent*z,(28+vent)*z,13*z,h,bodyAlpha*.82);
+  if(age<.42){
+   const jet=age/.42,dist=(.09+.34*jet)*r;
+   gasFold(c,cx+Math.cos(h)*dist,cy+Math.sin(h)*dist,
+    r*(.32+jet*.34),r*(.13+jet*.15),h,bodyAlpha*Math.sin(Math.PI*jet));
+  }
  }
 }
 
@@ -195,7 +204,11 @@ function gasContact(c,cue,age,world,view,low){
  for(let i=0;i<(low?1:2);i++){
   const side=i?-1:1,d=(12-t*40)*z,v=side*(3+Math.sin(t*Math.PI)*12)*z;
   gasFold(c,sx(p.x)+Math.cos(a)*d-Math.sin(a)*v,sy(p.y)+Math.sin(a)*d+Math.cos(a)*v,
-   (21+t*10)*z,(9+t*9)*z,a+side*t*.45,.85*fade);
+   (25+t*14)*z,(8+t*8)*z,a+side*t*.66,.92*fade);
+ }
+ if(age>.09){
+  const px=sx(p.x)-Math.cos(a)*(13+t*24)*z,py=sy(p.y)-Math.sin(a)*(13+t*24)*z;
+  fx(c,'gasSmall',px,py,(27+t*16)*z,(9+t*6)*z,a,.67*fade);
  }
 }
 
@@ -205,29 +218,35 @@ function firechain(c,cue,age,world,view,art,low){
  for(const link of cue.links||[]){
   const end=anchor(world,link.id,link),x1=sx(end.x),y1=sy(end.y);
   const dx=x1-x0,dy=y1-y0,h=Math.atan2(dy,dx),span=Math.hypot(dx,dy);
-  const bite=clamp(age/.14),release=clamp((age-.55)/.29);
-  const sag=(3+17*(1-bite)+12*release+3*Math.sin(age*21)*(1-release))*z;
+  const bite=clamp(age/.11),release=clamp((age-.54)/.30);
+  const sag=(2+25*(1-bite)+18*release+3*Math.sin(age*28)*(1-release))*z;
   c.save();c.globalAlpha*=fade;
   if(span>9*z){
-   art.cable(c,x0,y0,x1,y1,z,sag);
+   art.cable(c,x0,y0,x1,y1,z*1.36,sag);
    art.sprite(c,'grapnelHead',x0,y0,25*z,h+Math.PI,.94);
   }
   // Two differently timed fronts heat actual adjacent links. The first runs
   // into the captured aircraft, the second recoils back toward the first hook.
   for(let pass=0;pass<2;pass++){
-   const pulse=(age-(pass?.37:.04))/(pass?.36:.31);
+   const pulse=(age-(pass?.32:.02))/(pass?.38:.26);
    if(pulse<0||pulse>1||span<=9*z)continue;
    const head=pass?1-pulse:pulse;
    const count=low?2:4;
+   if(!pass&&head>.08){
+    const trail=cablePoint(x0,y0,x1,y1,sag,Math.max(0,head-.10));
+    fx(c,'smokeTrail',trail.x,trail.y-5*z,Math.min(47,span*.37)*z,9*z,trail.a,.72);
+   }
    for(let j=0;j<count;j++){
     const k=head+(pass?1:-1)*j*10*z/span;
     if(k<0||k>1)continue;
     const p=cablePoint(x0,y0,x1,y1,sag,k);
-    fx(c,j?'fireSmall':'flameJet',p.x,p.y,(j?20:39)*z,(j?8:15)*z,p.a+(pass?Math.PI:0),1-j/(count+1));
+    fx(c,j?'spark':(pass?'flameTongue2':'flameJet'),p.x,p.y,(j?18:45)*z,(j?7:15)*z,p.a+(pass?Math.PI:0),1-j/(count+1));
    }
   }
   hook(c,art,x1,y1,(52+Math.sin(bite*Math.PI)*11)*z,h);
-  if(age<.18)fx(c,'armorSpark',x1,y1,48*z,24*z,h,1-age/.18);
+  if(age<.15)fx(c,'armorSpark',x1,y1,43*z,17*z,h,1-age/.15);
+  if(age>.1&&age<.42)fx(c,'flameTongue3',x1-Math.cos(h)*7*z,y1-Math.sin(h)*7*z,
+   (32+12*bite)*z,16*z,h+Math.PI,1-(age-.1)/.32);
   drawIncendiaryFire(c,x1,y1,h,(34+27*clamp((age-.15)/.21))*z,age,1,'legacy');
   c.restore();
  }

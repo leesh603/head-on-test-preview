@@ -105,14 +105,16 @@ function drawStrategicFall(c,b,{sx,sy,z,visible},faction,art){
  if(visible(b.x,b.y,75)&&t<.65){
   // The target was designated by the actual Very signal.
   const smoke=Math.min(1,t*12)*clamp((.65-t)/.19);
-  art.sprite(c,'verySmoke',x,y-11*z,42*z,-Math.PI/2,.78*smoke);
-  art.sprite(c,'veryFlare',x,y,20*z,-Math.PI/2,smoke);
+  const drift=clamp(t/.48);
+  art.sprite(c,'verySmoke',x-dy*drift*43*z,y+dx*drift*43*z,(31+35*drift)*z,a+Math.PI/2,.88*smoke);
+  art.sprite(c,'veryFlare',x,y,(25+4*Math.sin(t*32))*z,-Math.PI/2,smoke);
  }
  if(visible(planeX,planeY,190)&&t<.91){
   // In the last moments before release the actual payload is visible in the bay.
   planeSprite(c,sx(planeX),sy(planeY),a,secretBomberAirframe(faction),3.2*z,false,true);
   if(t>=.27&&t<release){
    const opening=clamp((t-.27)/.13);
+   paint(c,'shadow',sx(planeX)+22*z,sy(planeY)+51*z,91*z,25*z,a,.48*opening);
    paint(c,'sn1650',sx(planeX),sy(planeY),68*z,(6+opening*13)*z,a,opening);
   }
  }
@@ -126,7 +128,11 @@ function drawStrategicFall(c,b,{sx,sy,z,visible},faction,art){
  for(const side of [-1,1]){
   const tail=length*.40,off=side*length*.10;
   fx(c,'vaporTrail',bx-dx*tail-dy*off,by-dy*tail+dx*off,
-   (31+56*fall)*z,(6+5*fall)*z,a+side*.10,.28+.62*fall);
+   (22+65*fall*fall)*z,(5+6*fall)*z,a+side*(.31-.24*fall),.29+.61*fall);
+ }
+ if(fall<.36){
+  const slip=fall/.36;
+  fx(c,'metalShard2',bx-dx*slip*12*z-dy*slip*16*z,by-dy*slip*12*z+dx*slip*16*z,15*z,7*z,a+slip*2.2,1-slip);
  }
  paint(c,'sn1650',bx,by,length,length*(.28+.07*fall),a,1);
 }
@@ -152,6 +158,10 @@ function drawReleasedWings(c,cue,view,age,low){
   }
   if(!low||age<.33)drawSecretWarArt(c,'wingRibs',x,y,23*z,a+side*age*4,alpha*.82);
  }
+ if(age<.18){
+  const x=sx(cue.x),y=sy(cue.y),snap=age/.18;
+  fx(c,'armorSpark',x+ca*snap*16*z,y+sa*snap*16*z,45*z,18*z,a+Math.PI/2,1-snap);
+ }
 }
 
 function drawKettering(c,b,{sx,sy,z,visible}){
@@ -170,6 +180,8 @@ function drawKettering(c,b,{sx,sy,z,visible}){
  // Once the engine cuts, the two loose wings spin outward and the body dives between them.
  const slip=(16+32*dive)*z;
  fx(c,'vaporTrail',x-Math.cos(a)*slip,y-Math.sin(a)*slip,(43+59*dive)*z,(9-4*dive)*z,a,.83*Math.sin(dive*Math.PI));
+ fx(c,'engineSmoke',x-Math.cos(a)*(slip+17)*z,y-Math.sin(a)*(slip+17)*z,
+  (32+36*dive)*z,(14-7*dive)*z,a,.62*(1-dive));
  c.save();c.translate(x,y);c.rotate(a+Math.PI/2);
  // Separate rims keep the exposed edges readable after the wing release.
  if(!b.bugWingsShed)for(const side of [-1,1]){
@@ -219,12 +231,12 @@ export function drawSecretWeaponFx(c,world,view,art,{low,factionFor}={}){
   if(b.secretWeapon==='vickersPomPom'){
    // A mechanical time fuse spits backward before the real airburst, following the shell.
    const remaining=b.synthesisFuse;
-   if(remaining>=0&&remaining<.36){
-    const a=Math.atan2(b.vy,b.vx),burn=1-remaining/.36;
+   if(remaining>=0){
+    const a=Math.atan2(b.vy,b.vx),burn=clamp(1-remaining/.40);
     const tail=(12+burn*9)*z,x=sx(b.x)-Math.cos(a)*tail,y=sy(b.y)-Math.sin(a)*tail;
-    fx(c,'fireSmall',x,y,(16+burn*21)*z,(7+burn*6)*z,a,.60+.37*burn);
-    if(burn>.55)fx(c,'spark',x,y,13*z,8*z,a,.92*(burn-.55)/.45);
-    if(!low)fx(c,'gunSmoke',x-Math.cos(a)*16*z,y-Math.sin(a)*16*z,(20+burn*16)*z,7*z,a,.52);
+    if(burn>.18)fx(c,'fireSmall',x,y,(11+burn*17)*z,(5+burn*6)*z,a,burn);
+    if(burn>.55)fx(c,'spark',x,y,(8+burn*11)*z,8*z,a,.72+.22*Math.sin(remaining*64));
+    fx(c,'smokeTrail',x-Math.cos(a)*12*z,y-Math.sin(a)*12*z,(19+burn*20)*z,7*z,a,.50);
    }
    continue;
   }
@@ -232,8 +244,9 @@ export function drawSecretWeaponFx(c,world,view,art,{low,factionFor}={}){
   const a=Math.atan2(b.vy,b.vx),x=sx(b.x),y=sy(b.y);
   if(b.secretWeapon==='rankenExplosiveDarts'){
    const dx=Math.cos(a),dy=Math.sin(a);
-   fx(c,'smokeTrail',x-dx*22*z,y-dy*22*z,46*z,8*z,a,.82);
-   paint(c,'ranken',x,y,29*z,7.2*z,a);
+   fx(c,'vaporTrail',x-dx*18*z,y-dy*18*z,27*z,6*z,a,.67);
+   paint(c,'ranken',x,y,34*z,8.2*z,a);
+   if(b.dartSlot%2===0)fx(c,'spark',x-dx*12*z,y-dy*12*z,8*z,4*z,a,.74);
   }
  }
  for(const cue of world.secretWeaponFx||[]){
@@ -258,33 +271,41 @@ export function drawSecretWeaponFx(c,world,view,art,{low,factionFor}={}){
   case 'lePrieurIgnition': {
    // The eight rack mouths fire in alternation; each jet comes from its own rail.
    const side=cue.slot%2?-1:1;
-   if(age<.18)forward('exhaust',-18-age*112,0,64+age*74,16-age*23,a,1-age/.18);
-   forward('smokeHeavy',-17-age*72,side*(4+t*7),32+t*38,13+t*19,a+side*.12,.84*fade);
-   if(age<.14)forward('muzzle',3,0,31,13,a,1-age/.14);
+   if(age<.14){
+    const ignition=1-age/.14;
+    forward('exhaust',-24-age*94,0,57+age*89,12,a,ignition);
+    forward('fireSmall',-3,0,25,9,a,ignition);
+   }
+   forward('smokeHeavy',-21-age*94,side*(4+t*8),34+t*40,12+t*15,a+side*.24,.81*fade);
    break;
   }
   case 'lePrieurImpact': {
    const r=cue.radius||64,frame=Math.min(3,Math.floor(t*5));
-   stamp('airblast'+frame,0,0,r*(1.05+t*.69),r*(.79+t*.48),a,Math.min(1,fade*2.4));
-   if(age<.12)forward('fireFlash',3,0,r*.88,r*.50,a,1-age/.12);
-   if(age<.34)spray(low?3:5,131,(i,h,dx,dy)=>stamp('fireFlash',dx,dy,13,6,h,1-age/.34));
-   if(age>.10)forward('smokeDark',9+t*18,0,r*(.51+t*.53),r*(.39+t*.28),a,.69*fade);
+   stamp('airblast'+frame,0,0,r*(.83+t*.57),r*(.55+t*.52),a,Math.min(1,fade*2.4));
+   if(age<.19)forward('flameJet',5+age*91,0,r*1.35,r*.46,a,1-age/.19);
+   if(age<.34)for(const side of [-1,1])forward('debrisShard',age*108,side*(7+age*65),22,8,a+side*.47,1-age/.34);
+   if(age>.08)forward('smokeHeavy',12+t*28,0,r*(.67+t*.49),r*(.30+t*.33),a,.76*fade);
    break;
   }
   case 'davisShot': {
    // Recoilless discharge has two real origins, not a second forward shell.
-   if(age<.19)forward('muzzleHeavy',17,0,103,43,a,1-age/.19);
-   forward('gunSmoke',17+age*29,0,49+t*40,22+t*21,a,.71*fade);
+   if(age<.15)forward('muzzleHeavy',22,0,91,31,a,1-age/.15);
+   forward('gunSmoke',22+age*43,0,53+t*38,15+t*12,a,.66*fade);
    const backX=sx(cue.rearX),backY=sy(cue.rearY);
-   if(age<.23)fx(c,'muzzleRear',backX-ca*13*z,backY-sa*13*z,77*z,28*z,a+Math.PI,1-age/.23);
-   const distance=13+age*73;
-   fx(c,'smokeHeavy',backX-ca*distance*z,backY-sa*distance*z,(44+t*58)*z,(22+t*30)*z,a+Math.PI,.78*fade);
+   if(age<.23)fx(c,'muzzleRear',backX-ca*23*z,backY-sa*23*z,88*z,34*z,a+Math.PI,1-age/.23);
+   const distance=14+age*91;
+   for(const side of [-1,1]){
+    const width=side*(5+t*21);
+    fx(c,'smokeHeavy',backX-(ca*distance+sa*width)*z,backY-(sa*distance-ca*width)*z,
+     (39+t*46)*z,(17+t*19)*z,a+Math.PI+side*.35,.69*fade);
+   }
    break;
   }
   case 'davisImpact': {
    const heavy=cue.armored;
    if(age<.21)stamp(heavy?'armorSpark':'fireFlash',0,0,heavy?92:76,heavy?45:57,a,1-age/.21);
-   stamp('shellBurst'+Math.min(3,Math.floor(t*5)),0,0,68+54*t,50+37*t,a,Math.min(1,fade*1.65));
+   forward('shellBurst'+Math.min(3,Math.floor(t*5)),t*15,0,57+47*t,30+27*t,a,Math.min(1,fade*1.65));
+   if(heavy&&age<.35)forward('ricochet',12+t*24,0,57,14,a,1-age/.35);
    for(let i=0;i<(low?3:5);i++){
     const h=a+(i-2)*.42,d=8+age*(111+(i%3)*32);
     stamp(heavy?'metalShard'+i:'debrisShard',Math.cos(h)*d,Math.sin(h)*d,heavy?16:13,8,h+age*7,fade);
@@ -303,7 +324,7 @@ export function drawSecretWeaponFx(c,world,view,art,{low,factionFor}={}){
    // Spall kicks back toward the incoming side of the actual plate contact.
    const wear=clamp(cue.wear||0);
    if(age<.17){
-    stamp('armorSpark',0,0,53+wear*17,28+wear*9,a,1-age/.17);
+    stamp('armorSpark',0,0,57+wear*17,23+wear*7,a+Math.PI/2,1-age/.17);
     forward('ricochet',-5-age*63,cue.side<0?-5:5,30,9,a+Math.PI,1-age/.17);
    }
    for(let i=0;i<(low?2:4);i++){
@@ -312,56 +333,71 @@ export function drawSecretWeaponFx(c,world,view,art,{low,factionFor}={}){
    }
    break;
   }
+  case 'salamanderRepair': {
+   // The rebound clings to the seam on the airframe. The loose smoke stays
+   // here, at the place where the repair actually happened.
+   for(const side of [-1,1])forward('smokeTrail',-8-age*29,side*(5+t*11),19+t*12,7+t*4,a+side*.46,.66*fade);
+   break;
+  }
   case 'puwDrop': {
    const side=cue.slot%2?-1:1;
-   forward('vaporTrail',-11-age*38,side*5,28+t*13,8,a,.57*fade);
-   forward('metalShard2',-5-t*8,side*(3+t*10),10,5,a+side*t*4,.91*fade);
+   forward('vaporTrail',-10-age*48,side*9,30+t*13,8,a+side*.19,.71*fade);
+   forward('metalShard2',-6-t*11,side*(7+t*16),12,5,a+side*t*5,.91*fade);
    break;
   }
   case 'puwImpact': {
    const r=cue.radius||62;
    // The cradle renderer owns the four separate water entry points.
    if(cue.water)break;
-   if(age<.18)stamp('fireFlash',0,0,r*1.65,r*1.05,a,1-age/.18);
-   if(age<.77)stamp('bombfx'+Math.min(3,Math.floor(age/.14)),0,0,r*(1.32+t*1.05),r*(1.11+t*.74),a,Math.min(1,(.77-age)*2.9));
+   if(age<.14)stamp('fireFlash',0,0,r*1.27,r*.97,a,1-age/.14);
+   if(age<.62)stamp('bombfx'+Math.min(3,Math.floor(age/.13)),0,0,r*(.95+t*.78),r*(.84+t*.67),a,Math.min(1,(.62-age)*3.4));
    if(age<.40){
     const throwOut=age/.40,flank=cue.slot%2?-1:1;
     forward('dirtBurst',r*(.18+throwOut*.63),flank*r*(.13+throwOut*.32),
      r*(.56+throwOut*.29),r*.38,a+flank*.37,1-throwOut);
    }
-   stamp('dirtMix',0,3+r*t*.15,r*(1.07+t),r*(.72+t*.72),a,.91*fade);
+   paint(c,'crater',x,y,(.72+.20*t)*r*z,(.62+.23*t)*r*z,a,.72*Math.sin(Math.PI*t));
    if(age>.18)stamp('smokeDark',0,-r*t*.45,r*(.78+t*.65),r*(.62+t*.54),a,.64*fade);
    spray(low?3:6,r*2.05,(i,h,dx,dy)=>stamp('rockChunk'+i,dx,dy,14,9,h+t*6));
    break;
   }
   case 'siemensReversal': {
-   // A short compression puff at the crank gives way to two curved wakes
-   // shed at the wingtips exactly when the turn changes direction.
-   if(age<.22){
-    forward('engineSmoke',18-age*38,0,33+age*46,17,a,.83*(1-age/.22));
-    forward('vaporTrail',-14-age*45,(cue.turnSide||1)*(13+age*37),36+age*42,8,
-     a-(cue.turnSide||1)*.37,1-age/.22);
+   const turn=cue.turnSide||1;
+   if(age<.25){
+    const compression=1-age/.25;
+    forward('engineSmoke',22-age*64,turn*(1+age*41),43+age*54,24,a,.91*compression);
+    forward('vaporTrail',24-age*93,-turn*(5+age*36),35+age*60,12,a-turn*.49,compression);
    }
-   for(const side of [-1,1]){
-    const curl=side*(.13+.58*t);
-    forward('vaporTrail',-14-t*36,side*(22+t*13),38+t*25,8+t*5,a+curl,.77*fade);
+   const track=cue.track||[];
+   const stride=low?2:1;
+   for(let i=1;i<track.length;i+=stride){
+    const [x0,y0,a0]=track[i-1],[x1,y1,a1]=track[Math.min(track.length-1,i+stride-1)];
+    const amount=1-i/(track.length+1);
+    for(const side of [-1,1]){
+     const tip=side*(side===turn?17:24),ax=x0-Math.sin(a0)*tip,ay=y0+Math.cos(a0)*tip;
+     const bx=x1-Math.sin(a1)*tip,by=y1+Math.cos(a1)*tip;
+     fx(c,side===turn?'engineSmoke':'vaporTrail',sx((ax+bx)*.5),sy((ay+by)*.5),
+      (10+Math.hypot(bx-ax,by-ay))*z,(side===turn?15:10)*z,Math.atan2(by-ay,bx-ax),fade*(.94-amount*.25));
+    }
    }
    break;
   }
   case 'villarShot': {
    // The real alternating barrel emits one flash and one outward brass case.
    const side=Math.sign(cue.slot)||1;
-   if(age<.10)forward('muzzlePistol',9,0,44,19,a,1-age/.10);
-   forward('bulletBrass',-5-t*10,side*(6+t*20),11,4,a+side*(.5+t*3),fade);
-   if(!low)forward('gunSmoke',5+age*44,0,23,10,a,.48*fade);
+   if(age<.09){
+    const flash=1-age/.09;
+    forward('muzzlePistol',7,0,53,24,a,flash);
+    forward('tracerCore',21,0,33,5,a,.82*flash);
+   }
+   forward('bulletBrass',-7-t*26,side*(5+t*21),15,6,a+side*(.5+t*5),fade);
+   if(age>.032)forward('smokeTrail',15+age*51,side*t*8,45+t*18,11+t*7,a,.84*fade);
    break;
   }
   case 'villarHit': {
-   if(age<.115)stamp('armorSpark',0,0,32,16,a,1-age/.115);
-   for(let i=0;i<(low?2:3);i++){
-    const h=a+(i-1)*.57,d=4+age*(69+i*21);
-    stamp(i===1?'debrisShard':'ricochet',Math.cos(h)*d,Math.sin(h)*d,13,5,h,fade);
-   }
+   if(age<.12)stamp('spark',0,0,46,21,a,1-age/.12);
+   for(const side of [-1,1])forward('ricochet',3+age*94,side*(4+age*71),25,6,a+side*.58,fade);
+   if(age>.046)forward('smokeTrail',-4-t*16,0,33+t*10,10,a,.8*fade);
    break;
   }
   case 'bugImpact': {
@@ -370,23 +406,24 @@ export function drawSecretWeaponFx(c,world,view,art,{low,factionFor}={}){
     if(!drawWaterContact(c,x,y,r*1.61*z,t,a))stamp(t<.55?'splashShell':'foamRing',0,0,r*(1.14+t*.43),r*(1.14+t*.43),a,fade);
    }else{
     if(age<.17)stamp('fireFlash',0,0,r*1.36,r,a,1-age/.17);
-    if(age<.56)stamp(age<.19?'airblast0':age<.36?'airblast1':'airblast2',0,0,r*(1.06+age),r*(.82+age),a,1-age/.56);
+    if(age<.56)forward(age<.19?'airblast0':age<.36?'airblast1':'airblast2',age*r*.37,0,r*(1.26+age),r*(.71+age),a,1-age/.56);
    }
    // The craft breaks along its incoming heading; the hot fuselage continues beyond the wings.
    if(age<.53)for(const side of [-1,1]){
     const lateral=side*(8+age*81),angle=a+side*(.5+age*5);
     forward('debrisShard',age*62,lateral,30-age*16,13,angle,1-age/.53);
    }
+   if(age>.09&&age<.67)forward('smokeOil',r*(.16+age*.50),0,r*(.72+age),r*.32,a,.72*(1-age/.67));
    if(age<.7)spray(low?4:8,135,(i,h,dx,dy)=>stamp(i%2?'debrisShard':'metalShard'+i%6,dx,dy,13,7,h+age*7,1-age/.7));
    if(age>.16&&!cue.water)stamp('smokeDark',t*20,-t*25,r*(.64+.72*t),r*(.56+.54*t),a,.75*fade);
    break;
   }
   case 'rankenLaunch':
-   if(age<.20)forward('muzzleHeavy',8,0,57+age*65,33,a,1-age/.20);
+   if(age<.16)forward('muzzleRear',8,0,49+age*69,26,a,1-age/.16);
    for(let i=-2;i<=2;i++){
     if(low&&i%2)continue;
     const h=a+i*(cue.spread??.085),travel=18+age*206;
-    stamp('smokeTrail',Math.cos(h)*travel,Math.sin(h)*travel,47+t*35,8+t*6,h,.88*fade);
+    stamp('vaporTrail',Math.cos(h)*travel,Math.sin(h)*travel,32+t*30,7+t*4,h,.78*fade);
    }
    forward('gunSmoke',age*38,0,37+t*26,24+t*9,a,.77*fade);
    break;
@@ -395,9 +432,10 @@ export function drawSecretWeaponFx(c,world,view,art,{low,factionFor}={}){
    paint(c,'ranken',x-ca*12*z,y-sa*12*z,34*z,8*z,a);
    if(age<.13)stamp('armorSpark',0,0,28,21,a,1-age/.13);
    if(fuse>0){
-    const tail=-26+fuse*23,glow=12+fuse*11;
+    const tail=-26+fuse*23,glow=11+fuse*13;
     forward('fireSmall',tail,0,glow,glow*.76,a,.78+.22*fuse);
-    if(fuse>.60)forward('spark',tail,0,13,7,a,(fuse-.60)*2.5);
+    forward('smokeTrail',-21-fuse*6,0,16+fuse*14,5,a,.65*fuse);
+    if(fuse>.60)forward('spark',tail,0,15,7,a,(fuse-.60)*2.5);
    }
    break;
   }
@@ -405,7 +443,7 @@ export function drawSecretWeaponFx(c,world,view,art,{low,factionFor}={}){
    const r=cue.radius||48;
    if(age<.48){
     const burst=age/.48,width=r*(1.55+.53*burst);
-    stamp('airblast'+Math.min(3,Math.floor(4*burst)),0,0,width,width,a,clamp((1-burst)*3));
+    forward('shellBurst'+Math.min(3,Math.floor(4*burst)),-r*burst*.27,0,width,width*.64,a,clamp((1-burst)*3));
    }
    if(age<.30){
     const jet=age/.30,length=r*(.66+.57*Math.sin(Math.PI*jet));
@@ -445,14 +483,14 @@ export function drawSecretWeaponFx(c,world,view,art,{low,factionFor}={}){
    if(!low)forward('metalShard3',6+t*19,5+t*13,13,7,a-t*4,fade);
    break;
   case 'pom':
-   if(age<.16)forward('muzzleHeavy',13,0,77,37,a,1-age/.16);
-   forward('gunSmoke',16+age*38,0,43+age*55,27+age*35,a,.85*fade);
+   if(age<.13)forward('muzzleHeavy',14,0,73,38,a,1-age/.13);
+   forward('smokeHeavy',12+age*41,0,40+age*62,25+age*27,a,.84*fade);
    break;
   case 'pomImpact': {
    const radius=cue.radius||103;
    if(age<.16)stamp(cue.contact?'armorSpark':'fireFlash',0,0,radius*.98,radius*.72,a,1-age/.16);
-   const flower=clamp(age/.32),pressure=Math.min(1,fade*2.7);
-   if(!drawSecretWarArt(c,'flakFlower',x,y,radius*(.51+flower*1.05)*z,a,pressure))
+   const flower=clamp((age-.065)/.31),pressure=Math.min(1,age/.065,fade*2.7);
+   if(pressure>0&&!drawSecretWarArt(c,'flakFlower',x,y,radius*(.51+flower*1.05)*z,a,pressure))
     drawFlakAirburst(c,x,y,radius*(1.15+t*.66)*z,t,a,.92);
    // The shell walls emerge from the hot center, tumble and stall at the true splash limit.
    const split=clamp(age/.41);
@@ -464,14 +502,12 @@ export function drawSecretWeaponFx(c,world,view,art,{low,factionFor}={}){
     if(age<.27)stamp('ricochet',Math.cos(h)*travel,Math.sin(h)*travel,
      14+6*split,5,h,.86*(1-age/.27));
    }
-   // Split the black flak cloud around the hot center, leaving the fragments legible.
-   for(const side of [-1,1])forward('smokeDark',-5-t*12,side*(7+t*18),51+t*49,33+t*33,a+side*.4,.56*fade);
-   spray(low?2:4,radius*2.3,(i,h,dx,dy)=>stamp('metalShard'+i%6,dx,dy,9+4*(i%3),5,h+i*age,.91*fade));
+   if(age>.11)for(const side of [-1,1])forward('smokeDark',-6-t*14,side*(14+t*29),42+t*47,27+t*26,a+side*.73,.68*fade);
    break;
   }
   case 'flakHit':
-   stamp('armorSpark',0,0,29+12*t,22,a,fade);
-   stamp('debris',7+18*t,13*t,29,23,a+t*2);
+   stamp('armorSpark',0,0,32+12*t,17,a,fade);
+   forward('metalShard3',10+t*23,9*t,23,10,a+t*5,fade);
    break;
   case 'heavyImpact': {
    const r=cue.radius||198;
@@ -499,25 +535,25 @@ export function drawSecretWeaponFx(c,world,view,art,{low,factionFor}={}){
     const ground=clamp((age-.12)/.34),ext=(.34+.89*ground)*r*z;
     paint(c,'crater',x,y,ext,ext,a+.24,Math.min(.74,ground)*clamp((life-age)/.52));
    }
-   if(age<.18)stamp('fireFlash',0,0,r*1.88,r*1.30,0,.93*(1-age/.18));
+   if(age<.14)stamp('fireFlash',0,0,r*1.46,r*1.11,a,.93*(1-age/.14));
    if(age<1.2){
     const rise=clamp(age/.63),flame=clamp((1.2-age)/.52);
     const fire=age<.17?'bombfx0':age<.34?'bombfx1':age<.59?'bombfx2':'bombfx3';
-    if(!drawSecretWarArt(c,'earthPlume',x,y,r*(1.12+rise*.78)*z,a,flame))
+    if(!drawSecretWarArt(c,'earthPlume',x+r*rise*.13*z,y-r*rise*.14*z,r*(.96+rise*.97)*z,a,flame))
      stamp(fire,0,0,r*(1.02+rise*.47),r*(1.02+rise*.47),.37,flame);
     if(age<.54)stamp('fireFlash',0,0,r*(.53+rise*.41),r*(.53+rise*.41),.82,flame*.88);
    }
    const ground=clamp((age-.11)/1.16);
    if(age>.11)for(let i=0;i<(low?3:5);i++){
-    const h=a+i*TAU/(low?3:5),radius=ground*r*(.72+.09*(i%3));
+    const h=a+i*TAU/(low?3:5),radius=ground*r*(.81+.07*(i%3));
     const opacity=Math.min(1,(age-.11)*4)*Math.pow(1-t,1.65);
     const dx=Math.cos(h)*radius,dy=Math.sin(h)*radius;
     stamp(i%2?'dirtBurst':'dirtMix',dx,dy,r*(.40+.55*ground),r*(.27+.28*ground),h,opacity);
    }
-   if(age>.10&&age<.48){
-    const front=(age-.10)/.38,opacity=(1-front)*.76;
+   if(age>.07&&age<.65){
+    const front=(age-.07)/.58,opacity=Math.sin(Math.PI*front)*.87;
     for(const side of [-1,1]){
-     forward('dirtBurst',0,side*r*(.31+.48*front),r*(.55+.25*front),r*.32,a+side*Math.PI/2,opacity);
+     forward('dirtBurst',0,side*r*(.18+.72*front),r*(.42+.54*front),r*.36,a+side*Math.PI/2,opacity);
     }
    }
    if(age<1.4)spray(low?5:10,r*.87,(i,h,dx,dy)=>stamp('rockChunk'+i%6,dx,dy,16+i%3*7,14,h+age*5,1-age/1.4));
@@ -534,8 +570,8 @@ export function drawSecretWeaponFx(c,world,view,art,{low,factionFor}={}){
    // actual collision origin. Their bearings follow contact and approach.
    if(age<.29){
     const impact=1-age/.29;
-    stamp('armorSpark',0,0,108*weight,69*weight,a,impact);
-    stamp('ricochet',0,0,91*weight,39*weight,a+Math.PI/2,impact*.94);
+    stamp('armorSpark',0,0,91*weight,43*weight,a,impact);
+    stamp('ricochet',0,0,96*weight,20*weight,a+Math.PI/2,impact*.94);
     if(age<.16){
      const scatter=(10+age*140)*weight;
      for(const side of [-1,1])forward('ricochet',-8,side*scatter,54*weight,13,a+side*1.08,1-age/.16);
@@ -547,11 +583,11 @@ export function drawSecretWeaponFx(c,world,view,art,{low,factionFor}={}){
      stamp('vaporTrail',-ax*trail-ay*side*16,-ay*trail+ax*side*16,78+age*38,14,approach+side*.22,opacity*.85);
     }
    }
-   forward('smokeDark',9+age*42,0,36+t*52,22+t*36,a,.66*fade);
-   for(let i=0;i<(low?4:8);i++){
+   forward('smokeDark',9+age*42,0,36+t*52,17+t*24,a,.59*fade);
+   for(let i=0;i<(low?3:6);i++){
     const side=i%2?-1:1,h=a+side*(.62+Math.floor(i/2)*.38),r=(1-Math.pow(fade,2))*(52+i%3*22)*weight;
-    if(i<2&&drawSecretWarArt(c,'wingRibs',x+Math.cos(h)*r*z,y+(Math.sin(h)*r+age*age*43)*z,
-     30*z,h+side*age*(6+i),fade))continue;
+    if(i<2&&drawSecretWarArt(c,i===0?'wingRibs':'tornPlate',x+Math.cos(h)*r*z,y+(Math.sin(h)*r+age*age*43)*z,
+     (i===0?41:28)*z,(cue.targetHeading??h)+side*age*(6+i),fade))continue;
     const key=i<2?'debrisShard':i%3?'metalShard'+i%6:'spark';
     stamp(key,Math.cos(h)*r,Math.sin(h)*r+age*age*43,i<2?31:18,i<2?14:8,h+side*age*(6+i),fade);
    }

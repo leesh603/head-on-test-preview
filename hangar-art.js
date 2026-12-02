@@ -1,4 +1,4 @@
-import {HANGAR_OUTLINE_ART,AIRCRAFT_OUTLINE_ART,AIRCRAFT_ART_REVISION} from './aircraft-outline-art.js?v=outline1&art=pilot-recovery2';
+import {HANGAR_OUTLINE_ART,AIRCRAFT_OUTLINE_ART,paintedRevision} from './aircraft-outline-art.js?v=outline1&art=pilot-recovery2';
 
 export const hangarKeyFile={fokker_voss:'fokker_f1',fokker_red:'fokker',dh2:'airco_dh2',fokker_e1:'eindecker',fokker_d7_campaign:'fokkerd7',oeffag:'albatros',bristol:'bristol_duo',spad7:'spad',halberstadt:'halberstadt_duo',fokker_campaign:'fokker_standard',fokker:'fokker_standard'};
 const artCache=new Map(),artReady=new Map();
@@ -8,7 +8,7 @@ export function hangarArtSource(key){
  if(key==='robinson_be2c')return './mech/robinson_be2c.webp?v=robinson-ink-20261109';
  const file=hangarKeyFile[key]||key;
  const path=HANGAR_OUTLINE_ART[key]||HANGAR_OUTLINE_ART[file]||AIRCRAFT_OUTLINE_ART['mech/'+file];
- return path?`./${path}?v=${AIRCRAFT_ART_REVISION}`:'';
+ return path?`./${path}?v=${paintedRevision(file)}`:'';
 }
 // Both views use offline-prepared alpha/outline artwork from the same master.
 // Keep just the loaded image: no Canvas readback, blob encode, second decode,

@@ -1,3 +1,4 @@
+import {drawCombatSprite} from './combat-sprite-draw.js';
 import {ordnanceArtReady,ordnanceReady,drawOrdnance} from './ordnance-art.js?v=tame3&perf=1029';
 // Union pack: Pro's 196 combat atlas takes precedence for the keys it covers
 // (explosion0-3, fire, smoke*, spark, armorSpark, gas, gasThin); every other key
@@ -113,9 +114,9 @@ export function fx(c,key,x,y,w,h=w,angle=0,alpha=1){
  if(fx196Ready(key))return fx196Draw(c,key,x,y,w,h,angle,alpha);
  const im=fxImgs[key];if(!im)return false;
  c.save();c.translate(x,y);if(angle)c.rotate(angle);c.globalAlpha*=alpha;
- if(FX56&&FX_FILES[key]?.startsWith('fx-pack-v189/')){c.imageSmoothingEnabled=false;c.drawImage(im,-w/2,-h/2,w,h)}
+ if(FX56&&FX_FILES[key]?.startsWith('fx-pack-v189/')){c.imageSmoothingEnabled=false;drawCombatSprite(c,'fx',im,-w/2,-h/2,w,h)}
  else{const k=Math.min(w/im.naturalWidth,h/im.naturalHeight),dw=im.naturalWidth*k,dh=im.naturalHeight*k;
-  c.drawImage(im,-dw/2,-dh/2,dw,dh)}
+  drawCombatSprite(c,'fx',im,-dw/2,-dh/2,dw,dh)}
  c.restore();return true;
 }
 const tintCache=new Map();

@@ -1502,7 +1502,7 @@ WEAPONS.mccudden_se5a={...WEAPONS.se5a,name:'Vickers / Lewis',guns:2,gunProfile:
 WEAPONS.nungesser_nieuport24={...WEAPONS.nieuport24,name:'Vickers',guns:1,gunProfile:'vickers',gunProfiles:['vickers']};
 Object.assign(PILOTS,{
  wolff:{name:'쿠르트 볼프',alias:'ZARTE BLÜMLEIN',faction:'central',portrait:16,cooldown:PILOT_BALANCE.cooldowns.wolff},
- loewenhardt:{name:'에리히 뢰벤하르트',alias:'YELLOW PERIL',faction:'central',portrait:17,cooldown:PILOT_BALANCE.cooldowns.loewenhardt},
+ loewenhardt:{name:'에리히 뢰벤하르트',alias:'JASTA 10 LEADER',faction:'central',portrait:17,cooldown:PILOT_BALANCE.cooldowns.loewenhardt},
  mccudden:{name:'제임스 맥커든',alias:'THE ENGINEERING ACE',faction:'entente',portrait:18,cooldown:PILOT_BALANCE.cooldowns.mccudden},
  nungesser:{name:'샤를 눙게서',alias:'THE KNIGHT OF DEATH',faction:'entente',portrait:19,cooldown:PILOT_BALANCE.cooldowns.nungesser}
 });
@@ -2076,4 +2076,18 @@ installWeaponSynthesis(Game);
 // Capital rewards own only their accepted-hit sequences and owner-local FX.
 import {installCapitalPilotsCombat} from './capital-pilots-combat.js';
 installCapitalPilotsCombat(Game,PILOTS);
+
+// The ace duel special operation scores gunfire by tail position.
+import {installDogfightDuel} from './dogfight-operation.js';
+installDogfightDuel(Game);
+// The barrage run's reward opens three bomb-family upgrade drafts.
+import {installBarrageDrafts} from './barrage-operation.js';
+installBarrageDrafts(Game);
+// The air race's speed reward lands between frames.
+import {installRaceSpeed} from './race-operation.js';
+installRaceSpeed(Game);
+// Prototype escort: a pilot in the wing slot screens the prototype.
+import {installEscortCover,installRailStrafe} from './special-operations.js?v=tension20261107';
+installEscortCover(Game);
+installRailStrafe(Game);
 

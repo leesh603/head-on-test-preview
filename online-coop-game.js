@@ -1,3 +1,7 @@
+import {SPECIAL_OPERATION_REPAIR} from './special-operations.js?v=tension20261107';
+import {dogfightSnapshot} from './dogfight-operation.js';
+import {barrageSnapshot} from './barrage-operation.js';
+import {raceSnapshot} from './race-operation.js';
 import {operationMissionCard} from './special-operation-combat.js?v=tension20261107';
 import {snapshotMapMission} from './map-primary-objectives.js';
 import {holdRuralTrackArt} from './rural-rail-track-art.js';
@@ -161,12 +165,12 @@ export class OnlineCoopGame extends CoopGame {
   this._netUpgradePending={requestId,itemId,at:performance.now()};return true;
  }
  rerollUpgrade(itemId){
-   const item=this.activeUpgrade;if(this.state!=='upgrade'||item?.id!==itemId||item.playerId!==this.localPlayerId||item.kind==='doctrine'||item.kind==='composite')return false;
+   const item=this.activeUpgrade;if(this.state!=='upgrade'||item?.id!==itemId||item.playerId!==this.localPlayerId||item.kind==='doctrine'||item.kind==='composite'||item.kind==='secret-acquisition')return false;
   if(!this.host)return this.requestUpgrade('reroll',itemId);
   return this.applyReroll(item);
  }
  applyReroll(item){
-   if(!item||item.kind==='doctrine'||item.kind==='composite')return false;
+   if(!item||item.kind==='doctrine'||item.kind==='composite'||item.kind==='secret-acquisition')return false;
   const p=this.player(item.playerId),next=p.rerollChoices(item.choices);
   if(!next)return false;item.choices=next;item.revision=(item.revision||0)+1;this.events.push({type:'upgrade',item});return true;
  }
@@ -225,8 +229,14 @@ export class OnlineCoopGame extends CoopGame {
   const train=battle?.train;
   this.operationSnapshot=operation?{operation,cards:battle?{ko:operationCardSnapshot(this,false),en:operationCardSnapshot(this,true)}:null,result:this.operationResult||null,battle:battle?{
    id:battle.id,elapsed:battle.elapsed,wave:battle.wave,hp:Math.max(0,Math.ceil(100*(target?.hp||0)/(target?.maxHp||1))),
-   ...(battle.naval?{naval:{ships:battle.naval.ships,escort:battle.naval.escort,pressure:battle.naval.pressure}}:{}),
-   train:train?{x:train.x,y:train.y,originX:train.originX,sign:train.sign,cars:[train.engine,train.flak,train.cargo].map(car=>car?{hp:car.hp,maxHp:car.maxHp}:null)}:null
+   ...(battle.naval?{naval:{ships:battle.naval.ships,escort:battle.naval.escort,pressure:battle.naval.pressure,hunt:battle.naval.hunt,contactPhase:battle.naval.contactPhase,contactIndex:battle.naval.contactIndex,ownerId:battle.naval.ownerId}}:{}),
+   ...(battle.dogfight?{dogfight:dogfightSnapshot(battle)}:{}),
+   ...(battle.barrage?{barrage:barrageSnapshot(battle)}:{}),
+   ...(battle.race?{race:raceSnapshot(battle)}:{}),
+   ...(battle.squadronExit?{squadronExit:battle.squadronExit}:{}),
+   ...(battle.id==='prototype'&&battle.slot&&battle.testLeg<(battle.testRoute?.length||0)?{slotState:{x:battle.slot.x,y:battle.slot.y,inSlot:!!battle.inSlot}}:{}),
+   ...(battle.id==='ace'&&battle.repair<SPECIAL_OPERATION_REPAIR.time?{repairState:{fraction:battle.repair/SPECIAL_OPERATION_REPAIR.time,blocked:!!battle.repairBlocked,repairing:!!battle.repairing}}:{}),
+   train:train?{x:train.x,y:train.y,originX:train.originX,sign:train.sign,strafing:train.strafing,cars:[train.engine,train.flak,train.cargo].map(car=>car?{hp:car.hp,maxHp:car.maxHp}:null)}:null
   }:null}:null;
   pruneCriticalFeedback(this);
   this.mapMissionSnapshot=snapshotMapMission(this);

@@ -7,8 +7,8 @@ import {tickEquipmentCruise,BISHOP_GLOVES} from './equipment-flight-balance.js';
 import {beginEquipmentLedger,recordEquipmentUpgrade,removeEquipment,equipmentRemovable,equipmentModel} from './equipment-replacement.js';
 import {completeIntrusionEquipmentReward} from './intrusion-equipment-rewards.js';
 import {hasSecretWeapon,reconcileSecretWeapons,secretWeaponMaterialLinks,secretWeaponOrdinaryProgress,previewSecretWeapons} from './secret-weapons.js';
-import {secretRankenPulse,secretRankenDamageScale} from './secret-weapon-combat.js';
-import {applySalamanderHull,salamanderBaseHull} from './secret-flight-fits.js';
+import {secretRankenPulse,secretRankenDamageScale,secretSalamanderRepair} from './secret-weapon-combat.js';
+import {applySalamanderHull,salamanderBaseHull,salamanderArmorMultiplier} from './secret-flight-fits.js';
 import {RARE_SPECIALIZATIONS,rareSpecializationFor,ordnanceProfile,migrateAugmentationState} from './rare-specializations.js';
 import {FLIGHT_EQUIPMENT} from './flight-equipment.js';
 import {WWI_EQUIPMENT,wwiEquipmentAllowed,wwiWingTarget,wwiBossAimPoint,analyzedEquipmentTarget,equipmentTargets,isWWIFlyingTarget} from './wwi-equipment.js';
@@ -199,7 +199,8 @@ export function installAugmentationOverhaul(Game,PLANES,PILOTS,UPGRADES,LEGENDAR
    (u.id!=='command'||manualAvailable(g)&&(g.permanentWingman||g.upgrades.aceWingman||g.rescuedAcePilotId||['goering','collishaw','mannock'].includes(g.pilot)));
  };
  const shuffledPick=(g,pool)=>{if(!pool.length)return null;const weights=pool.map(u=>tacticalFollowupWeight(g,u.id,buildIdentityFor(u.id)));let ticket=g.rng()*weights.reduce((a,b)=>a+b,0);for(let i=0;i<pool.length;i++){ticket-=weights[i];if(ticket<0)return pool[i]}return pool[pool.length-1]};
- const normalPick=function(g,rarity,picks,previous=[]){const used=new Set(picks.map(u=>u.id)),eligible=UPGRADES.filter(u=>!used.has(u.id)&&normalAllowed(g,u,rarity)),fresh=eligible.filter(u=>!previous.includes(u.id));return shuffledPick(g,fresh.length?fresh:eligible)};
+ // g.choicePoolIds (a special operation's reward draft) limits the pool; the rules stay.
+ const normalPick=function(g,rarity,picks,previous=[]){const used=new Set(picks.map(u=>u.id)),eligible=UPGRADES.filter(u=>!used.has(u.id)&&(!g.choicePoolIds||g.choicePoolIds.includes(u.id))&&normalAllowed(g,u,rarity)),fresh=eligible.filter(u=>!previous.includes(u.id));return shuffledPick(g,fresh.length?fresh:eligible)};
  // A boss bonus uses the same pool and application rules, without spending
  // the level-up offer budget or changing XP/level progression.
  Game.prototype.rollSpecialRewardChoices=function({replacement=false}={}){
@@ -455,7 +456,7 @@ export function installAugmentationOverhaul(Game,PLANES,PILOTS,UPGRADES,LEGENDAR
  const oldApply=Game.prototype.applySpecialRound;
  Game.prototype.applySpecialRound=function(round,type){const b=oldApply.call(this,round,type);if(this.telescope&&!b.enemy){b.telescopeGuided=true;b.telescopeStrength=AUGMENTATION_OVERHAUL_BALANCE.telescopeTurnRate;b.telescopeBudget=AUGMENTATION_OVERHAUL_BALANCE.telescopeBudget;b.telescopeAge=0}return b};
  const oldIncoming=Game.prototype.incomingDamageMultiplier;
- Game.prototype.incomingDamageMultiplier=function(source){let mult=oldIncoming.call(this,source);if(this.prancingHorse&&source){const incoming=Math.atan2(source.y-this.y,source.x-this.x);if(Math.abs(angleDiff(incoming,this.a))<Math.PI/2){mult*=AUGMENTATION_OVERHAUL_BALANCE.frontDamageReduction;this.prancingHorseFlash160=.34}}if(this.jArmorCapsule&&source?.bullet&&!source.bullet.flak&&!source.bullet.heavy&&!source.bullet.heavyShell&&!source.bullet.rocket&&!source.bullet.actualExplosion&&!source.bullet.blast&&!source.bullet.gas)mult*=AUGMENTATION_OVERHAUL_BALANCE.jCapsuleBullet;if(this.sacredCowling&&source?.bullet&&Number.isFinite(source.bullet.sourceX)&&Number.isFinite(source.bullet.sourceY)){const d=Math.hypot(source.bullet.sourceX-this.x,source.bullet.sourceY-this.y);if(d<AUGMENTATION_OVERHAUL_BALANCE.cowlingRange)mult*=1-(1-AUGMENTATION_OVERHAUL_BALANCE.cowlingMinReceived)*(1-d/AUGMENTATION_OVERHAUL_BALANCE.cowlingRange)}return mult*this.lufberyDamageMultiplier()};
+ Game.prototype.incomingDamageMultiplier=function(source){let mult=oldIncoming.call(this,source);if(this.prancingHorse&&source){const incoming=Math.atan2(source.y-this.y,source.x-this.x);if(Math.abs(angleDiff(incoming,this.a))<Math.PI/2){mult*=AUGMENTATION_OVERHAUL_BALANCE.frontDamageReduction;this.prancingHorseFlash160=.34}}if(this.jArmorCapsule&&source?.bullet&&!source.bullet.flak&&!source.bullet.heavy&&!source.bullet.heavyShell&&!source.bullet.rocket&&!source.bullet.actualExplosion&&!source.bullet.blast&&!source.bullet.gas)mult*=AUGMENTATION_OVERHAUL_BALANCE.jCapsuleBullet;if(this.sacredCowling&&source?.bullet&&Number.isFinite(source.bullet.sourceX)&&Number.isFinite(source.bullet.sourceY)){const d=Math.hypot(source.bullet.sourceX-this.x,source.bullet.sourceY-this.y);if(d<AUGMENTATION_OVERHAUL_BALANCE.cowlingRange)mult*=1-(1-AUGMENTATION_OVERHAUL_BALANCE.cowlingMinReceived)*(1-d/AUGMENTATION_OVERHAUL_BALANCE.cowlingRange)}return mult*this.lufberyDamageMultiplier()*salamanderArmorMultiplier(this,source)};
  const oldRound=Game.prototype.roundDamageMultiplier;
  Game.prototype.roundDamageMultiplier=function(b,e){let mult=oldRound.call(this,b,e)*secretRankenDamageScale(b,e);if(b.mauserRound){const engaged=(this.t||0)-(e.wwiDirectHitAt?.[this.id||'p1']??-Infinity)<=1.5;if(e.ace||e.bossPilot||e.type==='boss')mult*=engaged?120/18:AUGMENTATION_OVERHAUL_BALANCE.mauserAceMultiplier;else if((this.combatWorld?.()||this).eliteEnemies?.members?.includes(e))mult*=engaged?3:AUGMENTATION_OVERHAUL_BALANCE.mauserEliteMultiplier;}if(this.sacredCowling&&Math.hypot(e.x-this.x,e.y-this.y)<=AUGMENTATION_OVERHAUL_BALANCE.cowlingRange)mult*=AUGMENTATION_OVERHAUL_BALANCE.cowlingDamage;return mult};
 
@@ -488,7 +489,16 @@ export function installAugmentationOverhaul(Game,PLANES,PILOTS,UPGRADES,LEGENDAR
    this.scarffAim=gunnerAim(current,aim,Math.max(0,Math.min(.04,dt)),AUGMENTATION_OVERHAUL_BALANCE.scarffTurnRate);
   }
   const world=this.combatWorld(),push=b=>{b.ownerId??=this.id;b.enemy=false;b.hit??=new Set();world.bullets.push(b)};
-  if(this.mccuddenRepair){this.mccuddenRepairTimer-=dt;if(this.mccuddenRepairTimer<=0){this.mccuddenRepairTimer+=AUGMENTATION_OVERHAUL_BALANCE.repairInterval;const before=this.hp;this.hp=Math.min(this.maxHp,this.hp+this.maxHp*AUGMENTATION_OVERHAUL_BALANCE.repairFraction);if(this.hp>before){this.repairFlash151=.75;this.event('ally','비상수선 · 내구도 8% 회복')}}}
+  if(this.mccuddenRepair){
+   this.mccuddenRepairTimer-=dt;
+   if(this.mccuddenRepairTimer<=0){
+    const interval=hasSecretWeapon(this,'salamanderArmor')?8:AUGMENTATION_OVERHAUL_BALANCE.repairInterval;
+    this.mccuddenRepairTimer+=interval;
+    const before=this.hp;
+    this.hp=Math.min(this.maxHp,this.hp+this.maxHp*AUGMENTATION_OVERHAUL_BALANCE.repairFraction);
+    if(this.hp>before){this.repairFlash151=.75;this.event('ally','비상수선 · 내구도 8% 회복');secretSalamanderRepair(this);}
+   }
+  }
   if(this.mauserAceKiller){this.mauserTimer-=dt;if(this.mauserTimer<=0){const target=mauserTarget(this);if(target){const scaled=mauserScaling(this);this.mauserTimer+=scaled.interval;const a=Math.atan2(target.y-this.y,target.x-this.x);this.mauserAim156=a;this.mauserTarget156=target;this.mauserFlash160=.12;push({x:this.x+Math.cos(a)*16,y:this.y+Math.sin(a)*16,vx:Math.cos(a)*420,vy:Math.sin(a)*420,life:.72,mauserRound:true,mauserTarget:target,specialColor:'#a98cff',damage:scaled.damage})}else this.mauserTimer=.3}}
   this.mauserFlash160=Math.max(0,(this.mauserFlash160||0)-dt);
   const rearShrapnel=this.rankinShrapnel&&!this.upgrades.cooperRack&&!this.upgrades.fieryGrapnel&&!this.cow37&&!(this.armorUpgradeHp>0||this.jArmorCapsule);

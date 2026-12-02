@@ -1,8 +1,11 @@
 import {enqueueCapturedEquipmentReward} from './intrusion-equipment-rewards.js';
+import {dogfightOperationCard,dogfightSnapshot,grantDuelMedal,startDogfightOperation,tickDogfightOperation} from './dogfight-operation.js';
+import {BOMB_UPGRADE_IDS,GRADE_RARITY,barrageGrade,barrageOperationCard,barrageSnapshot,startBarrageOperation,tickBarrageOperation} from './barrage-operation.js';
+import {RACE_SPEED_REWARD,queueRaceSpeed,raceGrade,raceOperationCard,raceSnapshot,startRaceOperation,tickRaceOperation} from './race-operation.js';
 import {PILOT_AIRCRAFT} from './pilot-aircraft.js?v=pilotair1&art=pilot-recovery2';
 import {FAMOUS_WING_BALANCE} from './famous-wing-combat.js';
 import {clearSubmarineOperation,startSubmarineOperation,submarineOperationCard,tickSubmarineOperation} from './submarine-operation.js';
-import {operationOutcome, SPECIAL_OPERATION_LIMIT, SPECIAL_OPERATION_WAVES, SPECIAL_OPERATION_EXIT_AT, SPECIAL_OPERATION_TRAIN_ESCAPE, SPECIAL_OPERATION_CARGO_HOLD, SPECIAL_OPERATION_DEMOLITION, SPECIAL_OPERATION_RAIL_CAR_LENGTH} from './special-operations.js?v=tension20261107';
+import {operationOutcome, SPECIAL_OPERATION_SLOT, SPECIAL_OPERATION_RALLY, SPECIAL_OPERATION_REPAIR, SPECIAL_OPERATION_LIMIT, SPECIAL_OPERATION_WAVES, SPECIAL_OPERATION_EXIT_AT, SPECIAL_OPERATION_TRAIN_ESCAPE, SPECIAL_OPERATION_CARGO_HOLD, SPECIAL_OPERATION_DEMOLITION, SPECIAL_OPERATION_RAIL_CAR_LENGTH, SPECIAL_OPERATION_STRAFE, strafingRun} from './special-operations.js?v=tension20261107';
 
 const live = entity => entity && entity.hp > 0 && !entity.expired && !entity.crashing && entity.life !== 0;
 const pilots = game => game.players || [game];
@@ -13,8 +16,8 @@ const pilotNear = (game, target, radius) => pilots(game).some(player =>
 const demolitionRemaining = train => train?.demolition?.crew.filter(e => e.hp > 0 && !e.crashing && !e.crashed).length || 0;
 const RALLY_RADIUS = 165;
 const SQUADRON_REQUIRED = 3;
-const REPAIR_RADIUS = 210;
-const REPAIR_TIME = 4;
+const REPAIR_RADIUS = SPECIAL_OPERATION_REPAIR.radius;
+const REPAIR_TIME = SPECIAL_OPERATION_REPAIR.time;
 const DEMOLITION_FLIGHT_SIZE = 3;
 const survivors = battle => battle.patrols.filter(patrol => patrol.operationEvacuated || live(patrol)).length;
 const at = (entity, heading, distance) => ({
@@ -70,6 +73,22 @@ export function startOperationBattle(game, id, pilotData, operation = {}) {
  const battle = {id, faction, heading, elapsed: 0, wave: 0, nextSweep: 6, enemies: [], patrols: [], routeComplete: false};
  if (id === 'submarine') {
   startSubmarineOperation(game,battle,player);
+ } else if (id === 'race') {
+  const enemyFaction = faction === 'central' ? 'entente' : 'central';
+  const rivalPilot = rescueCandidate(game, pilotData, enemyFaction), plane = PILOT_AIRCRAFT[rivalPilot]?.defaultAircraft;
+  startRaceOperation(battle, player, game.rng, spot => plane ? addPatrol(game, plane, spot.a, spot, 9999, {
+   operationTarget: true, raceRival: true, rivalPilot, speed: 0, fire: Infinity, invuln: Infinity
+  }) : null);
+ } else if (id === 'barrage') {
+  startBarrageOperation(battle, player, game.rng, (game.viewWidth || 1280) / (game.camera?.zoom || 1));
+ } else if (id === 'dogfight') {
+  startDogfightOperation(battle, player, position => {
+   const e = addEnemy(game, 'boss');if (!e) return null;
+   // No missionTarget: the duel card and gauge rings mark the ace; a target label on top
+   // of a turning fight only covers it.
+   Object.assign(e, position, {operationEnemy: true});
+   battle.enemies.push(e);return e;
+  });
  } else if (id === 'cargo') {
   const sign = Math.cos(heading) >= 0 ? 1 : -1;
   const y = position.y, x = player.x + sign * 220;
@@ -77,8 +96,9 @@ export function startOperationBattle(game, id, pilotData, operation = {}) {
   // of several passes under flak, not one burst from any build.
   const shot = Math.max(8, (player.damage || 8) * (game.globalDamageMult || 1));
   const spacing = SPECIAL_OPERATION_RAIL_CAR_LENGTH;
-  const engine = addRailCar(game, 'engine', x, y, Math.max(780, Math.round(shot * 125)));
-  const flak = addRailCar(game, 'flak', x - sign * spacing, y, Math.max(450, Math.round(shot * 75)));
+  // Hit points assume strafing runs (x1.6): crossing passes (x0.5) cannot stop it in time.
+  const engine = addRailCar(game, 'engine', x, y, Math.max(1560, Math.round(shot * 250)));
+  const flak = addRailCar(game, 'flak', x - sign * spacing, y, Math.max(720, Math.round(shot * 120)));
   const cargo = addRailCar(game, 'cargo', x - sign * 2 * spacing, y, 245);
   battle.train = {engine, flak, cargo, sign, x, y, originX: x, age: 0, secured: 0, nextFire: 2};
   battle.enemies.push(...[engine, flak, cargo].filter(Boolean));
@@ -86,10 +106,13 @@ export function startOperationBattle(game, id, pilotData, operation = {}) {
   if (id === 'prototype') {
    const plane = faction === 'central' ? 'fokker_f1' : 'salamander_trial';
    battle.patrols.push(addPatrol(game, plane, heading, position, 330, {operationTarget: true}));
+   // Five gates (~3.4 km): about 19 s behind a slotted wingman, 30 s without one.
    battle.testRoute = [
     at(at(position, heading, 560), heading - Math.PI / 2, 200),
     at(at(position, heading, 1120), heading + Math.PI / 2, 250),
-    at(position, heading, 1720)
+    at(at(position, heading, 1720), heading - Math.PI / 2, 120),
+    at(at(position, heading, 2350), heading + Math.PI / 2, 260),
+    at(position, heading, 3000)
    ];
    battle.testLeg = 0;
    battle.patrols[0].frontEscortRoute = battle.testRoute[0];
@@ -192,7 +215,7 @@ const OPERATION_SCRIPTS = Object.freeze({
  ],
  ace: [
   {at: 0, run(game, battle, target) {
-   target.hp = Math.round(target.maxHp * .55);
+   target.hp = Math.round(target.maxHp * .7);
    say(game, '구출 대상 엔진 손상 · 근접 비행으로 재시동을 엄호하세요');
   }},
   {at: 12, run(game, battle, target) {
@@ -262,7 +285,9 @@ function advanceTrain(game, battle, dt) {
  for (const [slot, car] of [train.engine, train.flak, train.cargo].entries()) {
   if (car) {car.x = train.x - train.sign * slot * SPECIAL_OPERATION_RAIL_CAR_LENGTH; car.y = train.y;}
  }
+
  const player = lead(game);
+ train.strafing = strafingRun(player, train);
  train.inRange = live(train.cargo) && pilotNear(game, train.cargo, 240);
  // Once the train is stopped, a demolition flight comes to blow the cargo
  // before it can be taken: shoot it down, then hold over the cargo.
@@ -287,7 +312,7 @@ function advanceTrain(game, battle, dt) {
  else train.secured = 0;
  if (!live(train.flak) || train.age < train.nextFire) return;
  if (!train.flak.operationFlakAiming) {
-  const contact = pilots(game).filter(pilot => live(pilot) && pilot.status !== 'downed' && distance(pilot, train.flak) <= 520)
+  const contact = pilots(game).filter(pilot => live(pilot) && pilot.status !== 'downed' && distance(pilot, train.flak) <= 520 && distance(pilot, train.flak) > SPECIAL_OPERATION_STRAFE.blind)
    .sort((a, b) => distance(a, train.flak) - distance(b, train.flak))[0];
   if (!contact) return;
   train.flak.operationFlakAiming = true;
@@ -308,25 +333,37 @@ function advanceTrain(game, battle, dt) {
 const pursuerNear = (battle, target, radius) => battle.enemies.some(enemy =>
  enemy.operationEscortTarget === target && live(enemy) && distance(enemy, target) <= radius);
 
-function advanceSquadron(game, battle) {
+function advanceSquadron(game, battle, dt) {
  const members = battle.patrols.filter(patrol => !patrol.operationEvacuated && live(patrol));
+ const leader = lead(game);
+ // The pilot's track: rallied aircraft fly it in a line, one spacing apart.
+ const trail = battle.trail ??= [];
+ if (leader && (!trail.length || distance(trail[0], leader) >= 18)) {trail.unshift({x: leader.x, y: leader.y});if (trail.length > 60) trail.pop();}
  for (const patrol of members) {
-  if (!patrol.operationRallied && pilotNear(game, patrol, RALLY_RADIUS) && !pursuerNear(battle, patrol, 210)) {
-   patrol.operationRallied = true;
-   patrol.speed = 155;
-   say(game, `편대원 ${patrol.slot + 1}번기 재합류`);
+  if (patrol.operationRallied) continue;
+  const close = pilotNear(game, patrol, RALLY_RADIUS) && !pursuerNear(battle, patrol, 210);
+  patrol.rallyDwell = close ? (patrol.rallyDwell || 0) + dt : Math.max(0, (patrol.rallyDwell || 0) - dt);
+  if (patrol.rallyDwell >= SPECIAL_OPERATION_RALLY.dwell) {
+   patrol.operationRallied = true;patrol.rallyOrder = (battle.rallyCount = (battle.rallyCount || 0) + 1);
+   patrol.speed = 175;
+   say(game, `편대원 ${patrol.slot + 1}번기 합류 · 내 뒤를 따라옵니다`);
   }
  }
- const ready = members.filter(patrol => patrol.operationRallied);
+ const ready = members.filter(patrol => patrol.operationRallied).sort((a, b) => a.rallyOrder - b.rallyOrder);
  battle.rallied = ready.length;
- if (battle.elapsed >= 32 && ready.length >= SQUADRON_REQUIRED && !battle.squadronExit) {
-  battle.squadronExit = at(ready[0], battle.heading, 510);
-  say(game, '구출 편대 이탈 시작 · 최소 3기를 탈출시키세요');
+ for (const [i, patrol] of ready.entries()) {
+  const point = trail[Math.min(trail.length - 1, Math.round((i + 1) * SPECIAL_OPERATION_RALLY.spacing / 18))];
+  if (point) patrol.frontEscortRoute = point;
+ }
+ if (ready.length >= SQUADRON_REQUIRED && !battle.squadronExit && leader) {
+  battle.squadronExit = at(leader, battle.heading, SPECIAL_OPERATION_RALLY.exitDistance);
+  say(game, '탈출 지점 표시 · 편대를 끌고 빠져나가세요');
  }
  if (!battle.squadronExit) return;
  for (const patrol of ready) {
-  patrol.frontEscortRoute = battle.squadronExit;
-  if (distance(patrol, battle.squadronExit) <= 95) {
+  // Close to the gate, an aircraft breaks from the line and flies straight through it.
+  if (distance(patrol, battle.squadronExit) < SPECIAL_OPERATION_RALLY.exitRadius * 3) patrol.frontEscortRoute = battle.squadronExit;
+  if (distance(patrol, battle.squadronExit) <= SPECIAL_OPERATION_RALLY.exitRadius) {
    patrol.operationEvacuated = true;
    patrol.life = 0;
   }
@@ -339,6 +376,10 @@ function advanceSquadron(game, battle) {
 function advanceEscort(game, battle, target, dt) {
  if (battle.routeComplete) return;
  if (battle.id === 'prototype') {
+  // Wing slot on the prototype's right: in it the prototype runs fast, out of it slow.
+  const slot = at(target, (target.a || 0) + Math.PI / 2, SPECIAL_OPERATION_SLOT.abeam);
+  battle.slot = slot;battle.inSlot = pilotNear(game, slot, SPECIAL_OPERATION_SLOT.radius);
+  if (battle.engineTrouble == null) target.speed = battle.inSlot ? SPECIAL_OPERATION_SLOT.fast : SPECIAL_OPERATION_SLOT.slow;
   const gate = battle.testRoute[battle.testLeg];
   if (gate && distance(target, gate) <= 105 && pilotNear(game, target, 310)) {
    battle.testLeg++;
@@ -346,11 +387,21 @@ function advanceEscort(game, battle, target, dt) {
    target.operationCheckpoint = battle.testRoute[battle.testLeg] || null;
    say(game, `시험 비행 검문점 통과 ${battle.testLeg}/${battle.testRoute.length}`);
   }
-  if (battle.testLeg < battle.testRoute.length || battle.elapsed < SPECIAL_OPERATION_EXIT_AT) return;
+  // The exit opens as soon as the last gate is flown: a fast (slotted) flight faces fewer waves.
+  if (battle.testLeg < battle.testRoute.length) return;
  } else {
   if (battle.repair < REPAIR_TIME) {
-   battle.repairing = pilotNear(game, target, REPAIR_RADIUS) && !pursuerNear(battle, target, 230);
+   const inside = pilotNear(game, target, REPAIR_RADIUS), blocked = pursuerNear(battle, target, SPECIAL_OPERATION_REPAIR.pause);
+   battle.repairing = inside && !blocked;battle.repairBlocked = inside && blocked;battle.repairOutside = !inside;
    if (battle.repairing) battle.repair = Math.min(REPAIR_TIME, battle.repair + dt);
+   else if (!inside) battle.repair = Math.max(0, battle.repair - SPECIAL_OPERATION_REPAIR.decay * dt);
+   // Pursuers keep diving on the stalled ace: they have to be shot from inside the ring.
+   battle.nextRepairStrike ??= 4;
+   if (battle.elapsed >= battle.nextRepairStrike) {
+    battle.nextRepairStrike = battle.elapsed + SPECIAL_OPERATION_REPAIR.strikeEvery;
+    battle.repairSide = -(battle.repairSide || 1);
+    diveFlight(game, battle, target, 1, {side: battle.repairSide, distance: 520});
+   }
    if (battle.repair < REPAIR_TIME) return;
    target.speed = 170;
    say(game, '에이스 엔진 재시동 완료 · 철수 엄호');
@@ -375,9 +426,15 @@ export function operationBattleProgress(battle) {
   hp: battle.id === 'squadron' ? Math.round(100 * survivors(battle) / battle.patrols.length)
    : Math.max(0, Math.min(100, Math.ceil(100 * (target?.hp || 0) / (target?.maxHp || 1)))),
   routeComplete: battle.routeComplete, exitProgress: battle.exitProgress || 0,
+  squadronExit: battle.squadronExit || null,
+  slot: battle.id === 'prototype' && battle.testLeg < (battle.testRoute?.length || 0) ? {...battle.slot, inSlot: !!battle.inSlot} : null,
+  repair: battle.id === 'ace' && battle.repair < REPAIR_TIME ? {fraction: battle.repair / REPAIR_TIME, repairing: !!battle.repairing, blocked: !!battle.repairBlocked} : null,
+  dogfight: dogfightSnapshot(battle),
+  barrage: barrageSnapshot(battle),
+  race: raceSnapshot(battle),
   train: train ? {
    x: train.x, y: train.y, originX: train.originX, sign: train.sign,
-   secured: train.secured, inRange: train.inRange,
+   secured: train.secured, inRange: train.inRange, strafing: train.strafing,
    cars: [train.engine, train.flak, train.cargo].map(car => car ? {hp: car.hp, maxHp: car.maxHp} : null)
   } : null
  };
@@ -392,6 +449,34 @@ export function tickOperationBattle(game, dt) {
    if(type==='bomber')plane.operationNavalBomber=true;
   }
  });
+ if (battle.race) {
+  // Only the rival in the sky.
+  game.enemies = [];
+  if (game.bullets?.some(b => b.enemy)) game.bullets = game.bullets.filter(b => !b.enemy);
+  return tickRaceOperation(battle, pilots(game), dt, text => say(game, text));
+ }
+ if (battle.barrage) {
+  // Artillery only: no aircraft in the corridor and no stray ground fire (map AA, field
+  // guns) muddying the beat.
+  game.enemies = [];
+  if (game.bullets?.some(b => b.enemy)) game.bullets = game.bullets.filter(b => !b.enemy);
+  const hazards = game.stageBoss?.hazards, tag = 'operation-barrage';
+  const result = tickBarrageOperation(battle, pilots(game), dt, {
+   spawnShell: shell => hazards?.spawn({kind: 'circle', encounterId: tag, bossId: tag, x: shell.x, y: shell.y, radius: shell.radius,
+    warning: Math.max(.05, shell.warning), duration: .24, once: true, damage: 0, visual: 'rail-shell', ordnanceFamily: 'rail-shell'}),
+   sound: cue => game.event?.('bossSound', cue),
+   say: text => say(game, text)
+  });
+  // The shells are judged here; the hazard pool only draws and ages them (no players).
+  hazards?.update(dt, {players: []}, h => h.encounterId === tag);
+  if (result) hazards?.clear(tag);
+  return result;
+ }
+ if (battle.dogfight) {
+  // A duel: nothing else in the sky.
+  game.enemies = game.enemies.filter(e => e === battle.ace);
+  return tickDogfightOperation(battle, pilots(game), dt, text => say(game, text));
+ }
  battle.enemies = battle.enemies.filter(e => e.operationRailCar || live(e) && game.enemies.includes(e));
  for (const patrol of battle.patrols) {
   if (live(patrol) && !game.patrols.includes(patrol)) patrol.expired = true;
@@ -415,7 +500,7 @@ export function tickOperationBattle(game, dt) {
  runScript(game, battle);
  if (battle.train) advanceTrain(game, battle, dt);
  const target = battle.patrols[0];
- if (battle.id === 'squadron') advanceSquadron(game, battle);
+ if (battle.id === 'squadron') advanceSquadron(game, battle, dt);
  else if (live(target)) advanceEscort(game, battle, target, dt);
  const targetAlive = battle.train ? live(battle.train.cargo) : battle.id === 'squadron'
   ? survivors(battle) >= SQUADRON_REQUIRED
@@ -435,6 +520,7 @@ export function clearOperationBattle(game) {
  const battle = game.operationBattle;
  if (!battle) return;
  if (battle.naval) clearSubmarineOperation(game,battle);
+ if (battle.barrage) game.stageBoss?.hazards?.clear('operation-barrage');
  game.enemies = game.enemies.filter(enemy => !enemy.operationEnemy);
  game.patrols = game.patrols.filter(patrol => !patrol.operationTarget);
  game.bullets = [];
@@ -456,6 +542,29 @@ export function applyOperationReward(game, battle) {
    return FAMOUS_WING_BALANCE[battle.unit].faction === 'central' ? '야스타 18 합류' : '라파예트 합류';
   case 'ace':
    return player.joinRescuedAce(battle.acePilot) ? '에이스 파일럿 합류' : null;
+  case 'race': {
+   const grade = raceGrade(battle.race, player.baseSpeed || player.speed);
+   const amount = RACE_SPEED_REWARD[grade] || 0;
+   for (const p of pilots(game)) queueRaceSpeed(p, amount);
+   return amount ? ['동', '은', '금'][grade - 1] + `등급 · 최고 속도 +${Math.round(amount * 100)}%` : null;
+  }
+  case 'barrage': {
+   const grade = barrageGrade(battle.barrage), rarity = GRADE_RARITY[grade];
+   for (const p of pilots(game)) {
+    if (game.players) {
+     // Co-op shares one upgrade queue; grant three random bomb upgrades directly.
+     for (let i = 0; i < 3; i++) {
+      p.choicePoolIds = BOMB_UPGRADE_IDS;const pick = p.rollChoices?.(rarity)?.[0];delete p.choicePoolIds;
+      if (!pick) break;p._capturedEquipmentGrant = pick.id;try {p.upgrade(pick.id, pick.rarity);} finally {delete p._capturedEquipmentGrant;}
+     }
+    } else {p.bombDrafts = 3;p.bombDraftRarity = rarity;}
+   }
+   return ['동', '은', '금'][grade - 1] + '등급 · 폭탄 계열 강화 3회 선택';
+  }
+  case 'dogfight': {
+   const names = pilots(game).map(p => grantDuelMedal(game, p, battle.faction)).filter(Boolean);
+   return names.length ? '훈장 수여 · ' + [...new Set(names)].join(', ') : null;
+  }
   default:
    return null;
  }
@@ -501,6 +610,9 @@ export function operationMissionCard(game, en = false) {
   return Array.isArray(card)&&card.length===4?{title:card[0],objective:card[1],meta:card[2],urgent:card[3]}:null;
  }
  if (battle.naval) return submarineOperationCard(battle,en);
+ if (battle.dogfight) return dogfightOperationCard(battle,en);
+ if (battle.barrage) return barrageOperationCard(battle,en);
+ if (battle.race) return raceOperationCard(battle,en);
  if (!CARD_TITLES[battle.id]) return null;
  const L = en ? 1 : 0, now = battle.elapsed, train = battle.train;
  const unit = train?.cargo || battle.patrols?.[0], hp = Math.max(0, Math.ceil(100 * (unit?.hp || 0) / (unit?.maxHp || 1)));
@@ -514,22 +626,25 @@ export function operationMissionCard(game, en = false) {
  else if (alert) objective = alert.text[L] + (left ? ` · ${left}${en ? ' s' : '초'}` : '');
  else if (train) {
   const tunnel = Math.max(0, Math.ceil(SPECIAL_OPERATION_TRAIN_ESCAPE - train.age));
-  objective = live(train.engine) ? (en ? `Stop the engine · tunnel in ${tunnel} s` : `기관차 정지 · 터널까지 ${tunnel}초`)
+  objective = live(train.engine) ? (en ? `Stop the engine · ${tunnel} s` : `기관차 정지 · ${tunnel}초`)
    : live(train.flak) ? (en ? 'Silence the flak car' : '대공 화차 제압')
-   : (en ? 'Stay over the cargo · ' : '화물 상공 유지 · ') + Math.floor(100 * Math.min(1, train.secured / SPECIAL_OPERATION_CARGO_HOLD)) + '%';
+   : (en ? 'Secure the cargo · ' : '화물 확보 · ') + Math.floor(100 * Math.min(1, train.secured / SPECIAL_OPERATION_CARGO_HOLD)) + '%';
  } else if (battle.id === 'squadron') {
   objective = battle.squadronExit
-   ? (en ? 'Extract aircraft · ' : '편대기 탈출 · ') + (battle.evacuated || 0) + '/' + SQUADRON_REQUIRED
+   ? (en ? 'Lead to the exit · ' : '탈출 · ') + (battle.evacuated || 0) + '/' + SQUADRON_REQUIRED
    : battle.rallied >= SQUADRON_REQUIRED
-    ? (en ? 'Cover the regrouped flight' : '재집결한 편대 엄호')
-    : (en ? 'Fly close to rally · ' : '편대기에 접근해 재집결 · ') + (battle.rallied || 0) + '/' + SQUADRON_REQUIRED;
+    ? (en ? 'Cover the flight' : '편대 엄호')
+    : (en ? 'Rally aircraft · ' : '편대 합류 · ') + (battle.rallied || 0) + '/' + SQUADRON_REQUIRED;
  } else if (battle.id === 'ace' && battle.repair < REPAIR_TIME) {
-  objective = (en ? 'Fly alongside for restart · ' : '근접 엄호로 재시동 · ') + Math.floor(100 * battle.repair / REPAIR_TIME) + '%';
+  const pct = Math.floor(100 * battle.repair / REPAIR_TIME) + '%';
+  objective = battle.repairBlocked ? (en ? 'Shoot the pursuer · ' : '추격기 격추 · ') + pct
+   : battle.repairOutside ? (en ? 'Back into the ring · ' : '원 안으로 · ') + pct
+   : (en ? 'Guard the restart · ' : '재시동 엄호 · ') + pct;
  } else if (battle.id === 'prototype' && battle.testLeg < battle.testRoute.length) {
-  objective = (en ? 'Escort through test gates · ' : '시험 비행 검문점 호위 · ') + battle.testLeg + '/' + battle.testRoute.length;
- } else if (battle.routeComplete) objective = en ? 'Drive off the pursuit flight' : '남은 추격조 격퇴';
+  objective = (battle.inSlot ? (en ? 'Gate ' : '검문점 ') : (en ? 'Back to the slot · ' : '편대 자리로 · ')) + battle.testLeg + '/' + battle.testRoute.length;
+ } else if (battle.routeComplete) objective = en ? 'Drive off the pursuers' : '추격조 격퇴';
  else if (battle.exitStarted) objective = (en ? 'Cover the exit · ' : '이탈 엄호 · ') + Math.round(100 * (battle.exitProgress || 0)) + '%';
- else objective = en ? 'Hold off the pursuit flight' : '추격조 저지';
+ else objective = en ? 'Hold off the pursuers' : '추격조 저지';
  const threats = operationThreats(battle), ace = live(battle.ace);
  const squadron = battle.id === 'squadron';
  const alive = squadron ? survivors(battle) : 0;

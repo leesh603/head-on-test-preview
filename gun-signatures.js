@@ -1,3 +1,4 @@
+import {drawCombatSprite} from './combat-sprite-draw.js';
 // Small cached compositions of approved painted artwork, never collision geometry.
 // Ordinary rounds remain one continuous luminous tracer, never physical ordnance.
 import {fx,fxReady,fxTint} from './fx-art.js?v=tame3';
@@ -98,7 +99,7 @@ export function drawGunSignature(c,b,x,y,screenScale=1){
  // Zoom compensation widens only hostile bodies; stretching the entire wake
  // previously made boss fire look like beams while ordinary rounds vanished.
  const k=b.enemy?Math.max(1,1/Math.max(.65,screenScale)):1;
- c.save();c.translate(x,y);c.rotate(Math.atan2(b.vy,b.vx));c.scale(Math.min(k,1.12),k);c.drawImage(cv,-54,-10,64,20);c.restore();return true;
+ c.save();c.translate(x,y);c.rotate(Math.atan2(b.vy,b.vx));c.scale(Math.min(k,1.12),k);drawCombatSprite(c,'projectile',cv,-54,-10,64,20);c.restore();return true;
 }
 // Distinct active-combination wakes. Repair/egress have no projectile entry.
 export const COMBO_WAKES=Object.freeze({
@@ -123,5 +124,5 @@ export function drawProjectileTactic(c,b,x,y,angle=Math.atan2(b.vy||0,b.vx||0)){
  const doctrine=b.projectileDoctrine,combo=COMBO_WAKES[b.projectileCombo]?b.projectileCombo:null;if(!['focus','area','precision','suppression','strike','duel','counter','intercept'].includes(doctrine)&&!combo)return false;
  if(!fxReady('tracerCore')||typeof document==='undefined')return false;const key=(doctrine||'')+'/'+(combo||'');let cv=accentCache.get(key);
  if(!cv){cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');g.scale(SCALE,SCALE);g.translate(54,10);accent(g,doctrine,combo);if(accentCache.size>=48)accentCache.delete(accentCache.keys().next().value);accentCache.set(key,cv);}
- c.save();c.translate(x,y);c.rotate(angle);c.drawImage(cv,-54,-10,64,20);c.restore();return true;
+ c.save();c.translate(x,y);c.rotate(angle);drawCombatSprite(c,'projectile',cv,-54,-10,64,20);c.restore();return true;
 }

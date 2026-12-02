@@ -1,5 +1,5 @@
 import {secretBomberAirframe,drawSecretAirframeHardware} from './secret-weapon-fx.js';
-import {SECRET_WEAPONS,SECRET_WEAPON_BY_ID,secretWeaponForBody,previewSecretWeapons} from './secret-weapons.js';
+import {SECRET_WEAPONS,SECRET_WEAPON_BY_ID,secretWeaponIcon,secretWeaponForBody,secretWeaponProgress,secretAcquisitions,previewSecretWeapons,secretTrigger} from './secret-weapons.js';
 import {secretIconKey,paintSecretBadge,secretCondition,secretName,secretDescription,secretRules} from './secret-weapon-view.js';
 import {secretWeaponDiscovered,recordSecretWeaponDiscovery} from './achievements.js?v=pandemonium394r2';
 import {sortieProgressionOptions} from './sortie-options.js';
@@ -368,7 +368,7 @@ function roster(){syncStageContinueButton();if(!game)selectPilotKeyart($('hangar
 $('central').onclick=()=>{faction='central';pilot='immelmann';plane=pilotPlane(pilot);roster()};$('entente').onclick=()=>{faction='entente';pilot='hawker';plane=pilotPlane(pilot);roster()};
 let worldScale=1,canvasCssWidth=0;function resize(){renderDirty=true;let r=canvas.getBoundingClientRect();canvasCssWidth=r.width;const pixelScale=(mobileDisplay?.8:1)*(mobileDisplay?1.1:1.4)*userZoom;const nextW=Math.max(240,Math.round(r.width*renderScale)),nextH=Math.max(240,Math.round(r.height*renderScale));W=Math.max(240,Math.round(r.width/pixelScale));H=Math.max(240,Math.round(r.height/pixelScale));worldScale=nextW/W;if(canvas.width!==nextW)canvas.width=nextW;if(canvas.height!==nextH)canvas.height=nextH;ctx.setTransform(worldScale,0,0,worldScale,0,0);ctx.imageSmoothingEnabled=false;ctx.imageSmoothingQuality='high'}new ResizeObserver(resize).observe($('viewport'));
 function saveRanking(score){let rows=[];try{rows=JSON.parse(localStorage.getItem('headon-ranking')||'[]')}catch{}rows.push({name:nickname||t('pilot.anonymous'),score,time:Math.floor(game.t),pilot});rows.sort((a,b)=>b.score-a.score);rows=rows.slice(0,10);try{localStorage.setItem('headon-ranking',JSON.stringify(rows))}catch{}return rows}function rankingText(rows){return rows.map((r,i)=>`${['🥇','🥈','🥉'][i]||String(i+1)+'.'} ${r.name} — ${t('ranking.points',{score:Number(r.score).toLocaleString()})}`).join('\n')}async function syncServerRanking(score){const run=game;try{const res=await fetch('/api/rankings',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:nickname,score,pilot})});if(!res.ok)return;const rows=await res.json();if(game!==run)return;const text=$('modalText').textContent;const mark=t('result.local');if(text.includes(mark))$('modalText').textContent=text.replace(new RegExp(mark+'[\\s\\S]*'),`${t('ranking.serverPriority')}\n${rankingText(rows)}`)}catch{}}function start(onlineSession=null,onlineStart=null,testRng=null,testMode=false,checkpoint=null){choiceTransaction.reset();if(!testMode){const own=onlineStart?.players?.[onlineSession?.role==='host'?0:1];if(!pilotUnlocked(own?.pilot||pilot)||(!onlineStart&&selectedMode==='coop2'&&!pilotUnlocked(coopPilot2))){onlineSession?.leave();show('sortieVeil',false);show('hangar');roster();return}}simulationDebt=0;releaseIntrusionView();intrusionCutin=null;if(onlineStart){selectedMode='coop2';const own=onlineStart.players[onlineSession.role==='host'?0:1];pilot=own.pilot;plane=own.plane;faction=own.faction;}window.HEADON_GATE?.releaseAll();resetRegionTransition();game?.stageBoss?.dispose();if(selectedMode==='coop2'&&!coopAvailable&&!onlineStart&&!coopTestOverride)return;coopInput.reset();aceWingmanCutins.length=0;coopCutinEnds.p1=coopCutinEnds.p2=0;show('bossArrival',false);bossArrivalUntil=0;show('bossWarning',false);show('bossCutin',false);bossCardFrom=0;bossCutinUntil=0;lastStageBossId='';if(selectedMode!=='campaign')nickname=selectedMode==='coop2'?'P1':t('pilot.anonymous');show('skillCutin',false);cutinUntil=0;if(selectedMode==='campaign'){const stage=activeCampaignStage();game=new CampaignGame(stage.id,pilot,{free:freeSortie,cleared:hasCampaignClear(stage.id),baronAircraft});plane=game.plane}else if(onlineStart){game=onlineLobby.createGame(onlineSession,onlineStart)}else if(selectedMode==='coop2'){plane=pilotPlane(pilot);const coopP2Plane=coopSelectedPlane(coopPilot2);game=new CoopGame([{nickname:nickname||'P1',pilot,plane},{nickname:'P2',pilot:coopPilot2,plane:coopP2Plane}],testRng?{rng:testRng}:{});game.skill=()=>game.action('p1','skill');game.evade=()=>game.action('p1','evade');game.reload=()=>game.action('p1','reload')}else{plane=checkpoint?.plane||pilotPlane(pilot);game=new Game(plane,pilot,testRng||Math.random)}if(testMode)game.testMode=true;Object.assign(game,sortieProgressionOptions(game.mode,testMode,location.search));attachCombatFeedback(game,{play:sfx,pulse:kind=>gamepadInput.pulse(kind),key:e=>enemyAircraftKey(e,liveryVariant(e,faction==='central'?(e.type==='hunter'?'nieuport':e.type==='boss'?'spad':'camel'):(e.type==='hunter'||e.type==='boss'?'fokker':'albatros'),game.mode==='campaign'?undefined:game.t)),scale:enemyAircraftScale});if(selectedMode!=='campaign'&&!game.stageBoss&&(!game.online||game.host)){enableStageBoss(game,{teamFaction:selectedMode==='coop2'?game.teamFaction:PLANES[game.plane].faction,heavyHp:selectedMode==='coop2'?COOP_BALANCE.heavyHp:1})}if(checkpoint&&!restoreStageCheckpoint(game,checkpoint)){game.stageBoss?.dispose();game=null;throw new Error('Stage checkpoint could not be restored')}if(selectedMode==='endless'&&!testMode){game.onStageCheckpoint=()=>{game.checkpointSaved=saveStageCheckpoint(game)};if(checkpoint){if(!clearStageCheckpoint()){game.stageBoss?.dispose();game=null;throw new Error('Stage checkpoint could not be consumed')}}else game.onStageCheckpoint()}if(game.stageBoss?.stages.front&&!game.frontBriefing)game.frontBriefing={risk:game.stageBoss.stages.front.risk,mission:null,additional:0};const startRegion=game.worldRegion?.()??-1;if(startRegion>=0)beginRegionTransition(game.mode==='campaign'?game.stage.title:null,startRegion);else transitionAssetPrep(startRegion);game.viewWidth=W;game.viewHeight=H;keys={};resetSteeringInput();show('hangar',false);show('modal',false);show('hud');show('xpHud');show('ammoHud');show('touch');show('loadout');document.body.classList.add('playing');document.body.classList.toggle('local-coop',game.mode==='coop2'&&!game.online);document.body.classList.toggle('online-playing',!!game.online);show('coopHud',game.mode==='coop2'&&!!game.online);show('coopP2',game.mode==='coop2'&&!game.online);show('coopCutins',game.mode==='coop2');document.documentElement.classList.add('flight-fullscreen');flightViewport.lock();document.querySelector('.field-bottom').style.display='none';document.querySelector('footer').style.display='none';document.querySelector('.field-top').style.display='none';$('missionLabel').textContent=game.mode==='campaign'?game.stage.title:t('status.inProgress');document.querySelector('.time small').textContent=game.mode==='campaign'?'Campaign':t('mode.endless');show('campaignHud',game.mode==='campaign');show('missionMap',game.mode==='campaign');document.body.classList.toggle('campaign-playing',game.mode==='campaign');roster();resize();$('start').blur();sfx('launch')}
-function returnHangar(){choiceTransaction.reset();releaseIntrusionView();intrusionCutin=null;aceWingmanCutins.length=0;if(game?.online){game.disposeOnline();onlineLobby.close();selectedMode='endless';document.body.classList.remove('online-playing');}resetRegionTransition();transitionAssetPrep(-1).catch(()=>{});game?.stageBoss?.dispose();updateStageBossHud(null);coopInput.reset();document.body.classList.remove('coop-playing','coop-p2-choice','online-upgrade-wait','local-coop');delete $('modal').dataset.onlineUpgrade;show('coopHud',false);show('coopP2',false);show('coopCutins',false);show('bossArrival',false);bossArrivalUntil=0;show('bossWarning',false);show('bossCutin',false);bossCardFrom=0;bossCutinUntil=0;lastStageBossId='';show('skillCutin',false);cutinUntil=0;game=null;show('campaignHud',false);show('missionMap',false);document.body.classList.remove('campaign-playing');plane=pilotPlane(pilot);keys={};resetSteeringInput();show('modal',false);show('hangar');show('hud',false);show('xpHud',false);show('ammoHud',false);show('touch',false);show('loadout',false);show('toast',false);document.body.classList.remove('playing');document.documentElement.classList.remove('flight-fullscreen');flightViewport.unlock();document.querySelector('.field-bottom').style.display='';document.querySelector('footer').style.display='';document.querySelector('.field-top').style.display='';$('missionLabel').textContent='출격 대기';$('skillBar').style.width='100%';$('skillStatus').textContent='액티브 준비 완료';roster();resize();$('start').focus({preventScroll:true})}
+function returnHangar(){choiceTransaction.reset();soloSecretAcquisition=null;releaseIntrusionView();intrusionCutin=null;aceWingmanCutins.length=0;if(game?.online){game.disposeOnline();onlineLobby.close();selectedMode='endless';document.body.classList.remove('online-playing');}resetRegionTransition();transitionAssetPrep(-1).catch(()=>{});game?.stageBoss?.dispose();updateStageBossHud(null);coopInput.reset();document.body.classList.remove('coop-playing','coop-p2-choice','online-upgrade-wait','local-coop');delete $('modal').dataset.onlineUpgrade;show('coopHud',false);show('coopP2',false);show('coopCutins',false);show('bossArrival',false);bossArrivalUntil=0;show('bossWarning',false);show('bossCutin',false);bossCardFrom=0;bossCutinUntil=0;lastStageBossId='';show('skillCutin',false);cutinUntil=0;game=null;show('campaignHud',false);show('missionMap',false);document.body.classList.remove('campaign-playing');plane=pilotPlane(pilot);keys={};resetSteeringInput();show('modal',false);show('hangar');show('hud',false);show('xpHud',false);show('ammoHud',false);show('touch',false);show('loadout',false);show('toast',false);document.body.classList.remove('playing');document.documentElement.classList.remove('flight-fullscreen');flightViewport.unlock();document.querySelector('.field-bottom').style.display='';document.querySelector('footer').style.display='';document.querySelector('.field-top').style.display='';$('missionLabel').textContent='출격 대기';$('skillBar').style.width='100%';$('skillStatus').textContent='액티브 준비 완료';roster();resize();$('start').focus({preventScroll:true})}
 let rankingModalSequence=0;
 // Choice cards keep a fixed height. When a description is taller than its row (a larger
 // system font, a long text), shrink it a little; if it still does not fit, show only whole
@@ -397,7 +397,7 @@ function fitChoiceText(){
 let choiceFitQueued=false;
 function scheduleChoiceTextFit(){if(choiceFitQueued)return;choiceFitQueued=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{choiceFitQueued=false;fitChoiceText()}))}
 if(typeof window!=='undefined'){addEventListener('resize',()=>{if(!$('modal')?.classList.contains('hidden'))scheduleChoiceTextFit()});document.fonts?.ready?.then(()=>scheduleChoiceTextFit())}
-function modal(tag,title,text,buttons){rankingModalSequence++;const choiceTicket=choiceTransaction.open();document.getElementById('serviceResultMedals')?.remove();document.getElementById('soloRankingStatus')?.remove();document.getElementById('soloRankingRetry')?.remove();$('modal').classList.remove('settings-modal151','settings421','settings421-enter','settings-help151','control-help151','build-modal151','manual-modal151','result-modal151');document.getElementById('resultStats151')?.remove();$('modal').querySelectorAll?.('.settings-close151,.settings-tabs151,.settings-skills151').forEach(el=>el.remove());document.querySelector?.('#modal .help-panel151')?.remove?.();document.getElementById('build151')?.remove?.();document.getElementById('buildObjective151')?.remove?.();document.getElementById('resultObjective151')?.remove?.();clearChoiceIconRefs();lastFocus=document.activeElement;document.querySelector?.('#rankingPanel')?.remove?.();$('modalTag').textContent=tag;$('modalTitle').textContent=title;$('modalText').textContent=text;$('modalActions').replaceChildren();for(let b of buttons){let el=document.createElement('button');el.className=b.desc?'choice rarity-'+(b.rarity||'normal'):b.ghost?'primary modal-ghost':'primary';if(b.desc){let strong=document.createElement('b'),span=document.createElement('span');strong.textContent=b.label;span.textContent=b.desc;const icon=document.createElement('canvas');icon.width=112;icon.height=88;icon.className='choice-icon';if(icon.dataset)icon.dataset.upgradeId=b.upgradeId;icon.setAttribute('aria-hidden','true');drawUpgradeIcon(icon,b.upgradeId,b.owner);el.append(icon,strong,span)}else el.textContent=b.label;el.onclick=b.upgradeId?()=>choiceTransaction.run(choiceTicket,b.run):b.run;el._choiceTicket=choiceTicket;el._choiceAction=b.run;$('modalActions').append(el)}show('modal');scheduleChoiceTextFit();$('modalActions').querySelector('button')?.focus({preventScroll:true})}
+function modal(tag,title,text,buttons){rankingModalSequence++;const choiceTicket=choiceTransaction.open();document.getElementById('serviceResultMedals')?.remove();document.getElementById('soloRankingStatus')?.remove();document.getElementById('soloRankingRetry')?.remove();$('modal').classList.remove('settings-modal151','settings421','settings421-enter','settings-help151','control-help151','build-modal151','manual-modal151','result-modal151','secret-acquisition-modal','mission-detail-modal');document.getElementById('resultStats151')?.remove();$('modal').querySelectorAll?.('.settings-close151,.settings-tabs151,.settings-skills151').forEach(el=>el.remove());document.querySelector?.('#modal .help-panel151')?.remove?.();document.getElementById('build151')?.remove?.();document.getElementById('buildObjective151')?.remove?.();document.getElementById('resultObjective151')?.remove?.();clearChoiceIconRefs();lastFocus=document.activeElement;document.querySelector?.('#rankingPanel')?.remove?.();$('modalTag').textContent=tag;$('modalTitle').textContent=title;$('modalText').textContent=text;$('modalActions').replaceChildren();for(let b of buttons){let el=document.createElement('button');el.className=b.desc?'choice rarity-'+(b.rarity||'normal'):b.ghost?'primary modal-ghost':'primary';if(b.desc){let strong=document.createElement('b'),span=document.createElement('span');strong.textContent=b.label;span.textContent=b.desc;const icon=document.createElement('canvas');icon.width=112;icon.height=88;icon.className='choice-icon';if(icon.dataset)icon.dataset.upgradeId=b.upgradeId;icon.setAttribute('aria-hidden','true');drawUpgradeIcon(icon,b.upgradeId,b.owner);el.append(icon,strong,span)}else el.textContent=b.label;el.onclick=b.upgradeId?()=>choiceTransaction.run(choiceTicket,b.run):b.run;el._choiceTicket=choiceTicket;el._choiceAction=b.run;$('modalActions').append(el)}show('modal');scheduleChoiceTextFit();$('modalActions').querySelector('button')?.focus({preventScroll:true})}
 function resume(){music.unlock();void finalArenaMusic.unlock().catch(()=>{});if(game?.mode==='coop2'){if(game.resume()){coopInput.clear();last=performance.now();show('modal',false)}return}if(game?.state==='paused'){game.state='playing';show('modal',false);lastFocus?.focus({preventScroll:true})}}
 function pause(){if(game?.mode==='coop2'){pauseCoop();return}if(game?.state==='playing'){game.state='paused';keys={};resetSteeringInput();showBuildPause151()}else resume()}
 function helpControlSection151(title,rows){
@@ -507,16 +507,30 @@ $('viewport').addEventListener('pointermove',movePointerSteering);
 for(const type of ['pointerup','pointercancel','lostpointercapture'])$('viewport').addEventListener(type,e=>{if(e.pointerId===steerPointerId){steerPointerId=null;joy=null}});
 let stickId=null,lastStickTap=0;function moveStick(e){if(e.pointerId!==stickId)return;let r=$('stick').getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2,l=Math.hypot(dx,dy),m=Math.min(l,33);joy=l>8?Math.atan2(dy,dx):null;$('stick').firstElementChild.style.transform=`translate(${l?dx/l*m:0}px,${l?dy/l*m:0}px)`} $('stick').onpointerdown=e=>{if(game?.state!=='playing'||regionTransitionUntil>0||touchSteeringSupported&&mobileControlMode==='pointer'||stickId!==null)return;if(performance.now()-lastStickTap<280)game?.evade();lastStickTap=performance.now();stickId=e.pointerId;$('stick').setPointerCapture(e.pointerId);moveStick(e)};$('stick').onpointermove=moveStick;for(let ev of ['pointerup','pointercancel','lostpointercapture'])$('stick').addEventListener(ev,e=>{if(e.pointerId!==stickId)return;stickId=null;joy=null;$('stick').firstElementChild.style.transform='none'});
 function choose(id,rarity='normal'){
- if(game?.state!=='upgrade'||!choiceTransaction.accept(game))return;
- if(game.activeIntrusionEquipmentReward?.replacement||game.activeIntrusionEquipmentReward?.captured){const result=chooseIntrusionEquipmentReward(game,id);if(result==='pending')showUpgradeModal();else if(result){sound(750,.12);if(game.state==='upgrade')showUpgradeModal();else show('modal',false);}else choiceTransaction.retry(game);return;}
+ if(game?.state!=='upgrade'||soloSecretAcquisition===game||!choiceTransaction.accept(game))return;
+ const firstEvent=game.events?.length??0;
+ if(game.activeIntrusionEquipmentReward?.replacement||game.activeIntrusionEquipmentReward?.captured){
+  const result=chooseIntrusionEquipmentReward(game,id);
+  if(result==='pending')showUpgradeModal();
+  else if(result){
+   sound(750,.12);
+   if(!showSoloSecretAcquisitions(game,firstEvent)){
+    if(game.state==='upgrade')showUpgradeModal();else show('modal',false);
+   }
+  }else choiceTransaction.retry(game);
+  return;
+ }
  if(game.pendingTacticalChoice){
   if(!selectTactical(game,id)){choiceTransaction.retry(game);return;}
   game.pendingTacticalChoice=nextTacticalPrompt(game);sound(750,.12);
   if(game.pendingTacticalChoice){showTacticalModal(game.pendingTacticalChoice,game);return}
-  choices=[];game.state='playing';game.checkLevel();if(game.state!=='upgrade')show('modal',false);return;
+  choices=[];game.state='playing';game.checkLevel();
+  if(!showSoloSecretAcquisitions(game,firstEvent)&&game.state!=='upgrade')show('modal',false);return;
  }
- game.upgrade(id,rarity);if(game.state!=='upgrade')show('modal',false);if(game.t===game.stageStartTime&&game.onStageCheckpoint)game.onStageCheckpoint();
+ game.upgrade(id,rarity);if(game.t===game.stageStartTime&&game.onStageCheckpoint)game.onStageCheckpoint();
  $('upgradesText').textContent=UPGRADES.filter(u=>game.upgrades[u.id]).map(u=>reinforcementName(u,game,PLANES)).join(' · ');sound(750,.12);
+ if(showSoloSecretAcquisitions(game,firstEvent))return;
+ if(game.state!=='upgrade')show('modal',false);
  if(game.pendingTacticalChoice)showTacticalModal(game.pendingTacticalChoice,game);
 }
 function showIntrusionEquipmentModal(p,item,select){
@@ -530,7 +544,7 @@ function showIntrusionEquipmentModal(p,item,select){
  // Keep decline reachable before the card list on short/touch viewports.
  const decline=document.createElement('button');decline.type='button';decline.className='intrusion-decline';decline.textContent=en?'Decline reward':'보상 포기';decline.style.cssText='display:block;min-height:44px;margin:8px auto 0;padding:8px 16px';decline.onclick=()=>select('intrusion:skip');$('modalText').append(decline);
 }
-function showUpgradeModal(){if(game?.activeIntrusionEquipmentReward?.replacement||game?.activeIntrusionEquipmentReward?.captured){showIntrusionEquipmentModal(game,game.activeIntrusionEquipmentReward,id=>choose(id));return}if(game?.pendingTacticalChoice){showTacticalModal(game.pendingTacticalChoice,game);return}if(game?.state!=='upgrade')return;choices=game.rollChoices().map(u=>({id:u.id,rarity:u.rarity}));const rarityName={normal:'일반',magic:'매직',rare:'레어',legendary:'특수장비'};modal('LEVEL '+game.level+' / FIELD UPGRADE','강화 선택','전투에 적용할 강화를 하나 선택하세요',choices.map((pick,i)=>{const u=UPGRADES.find(u=>u.id===pick.id);return{upgradeId:pick.id,label:`${i+1}. [${rarityName[pick.rarity]}] ${u?.name||pick.id}`,rarity:pick.rarity,desc:upgradeDescription(pick.id,pick.rarity,game),run:()=>choose(pick.id,pick.rarity)}}));sfx('levelup')}
+function showUpgradeModal(){if(soloSecretAcquisition===game)return;if(game?.activeIntrusionEquipmentReward?.replacement||game?.activeIntrusionEquipmentReward?.captured){showIntrusionEquipmentModal(game,game.activeIntrusionEquipmentReward,id=>choose(id));return}if(game?.pendingTacticalChoice){showTacticalModal(game.pendingTacticalChoice,game);return}if(game?.state!=='upgrade')return;choices=game.rollChoices().map(u=>({id:u.id,rarity:u.rarity}));const rarityName={normal:'일반',magic:'매직',rare:'레어',legendary:'특수장비'};modal('LEVEL '+game.level+' / FIELD UPGRADE','강화 선택','전투에 적용할 강화를 하나 선택하세요',choices.map((pick,i)=>{const u=UPGRADES.find(u=>u.id===pick.id);return{upgradeId:pick.id,label:`${i+1}. [${rarityName[pick.rarity]}] ${u?.name||pick.id}`,rarity:pick.rarity,desc:upgradeDescription(pick.id,pick.rarity,game),run:()=>choose(pick.id,pick.rarity)}}));sfx('levelup')}
 // Health pickups float above the cloud layer so a cloud never hides one.
 function drawHealPickups(t,zoom=1){if(!game)return;const kick=game.mode==='coop2'?combatCameraOffset(game):null;for(const d of game.drops||[]){if(!d.heal||d.supply||d.dead||d.specialAmmo||d.mccuddenSupply)continue;const x=(d.x-game.x)*zoom+W/2+(kick?.x||0),y=(d.y-game.y)*zoom+H/2+(kick?.y||0);if(x<-70||x>W+70||y<-70||y>H+70)continue;drawEquipment(ctx,'repair',x,y+Math.sin(t*3)*2*zoom,0,54*zoom)}}
 function playPlayerShot(e){
@@ -538,10 +552,81 @@ function playPlayerShot(e){
  if(profile.cow37||profile.precision){sfx('shot',profile);return;}
  const now=performance.now();if(now-lastShotSound>profile.intervalMs){lastShotSound=now;sfx('shot',profile);}
 }
+let soloSecretAcquisition=null;
+function showSoloSecretAcquisitions(run,firstEvent){
+ if(!(run.events?.length>firstEvent))return false;
+ const cards=secretAcquisitions(run.events,firstEvent);
+ if(!cards.length)return false;
+ const resumeState=run.state;
+ soloSecretAcquisition=run;
+ run.state='upgrade';
+ choices=[];keys={};resetSteeringInput();
+ function next(){
+  if(game!==run)return;
+  const recipe=SECRET_WEAPON_BY_ID[cards.shift()];
+  if(recipe){
+   showSecretAcquisition(run,recipe,()=>{if(advanceSecretAcquisition())next();});
+   return;
+  }
+  soloSecretAcquisition=null;
+  run.state=resumeState;
+  if(run.state==='upgrade')showUpgradeModal();else show('modal',false);
+ }
+ next();
+ return true;
+}
+
+function revealSecretAcquisition(card,button){
+ card.dataset.revealed='true';
+ button.textContent=getLocale()==='en'?'Continue sortie':'전투 계속';
+}
+function advanceSecretAcquisition(){
+ const card=$('modalText').querySelector('.secret-acquisition-content');
+ const button=$('modalActions').querySelector('button');
+ if(!card||!button||button.disabled)return false;
+ if(card.dataset.revealed==='true')return true;
+ revealSecretAcquisition(card,button);
+ return false;
+}
+function showSecretAcquisition(owner,recipe,onAdvance){
+ const en=getLocale()==='en',reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const title=secretName(recipe,en);
+ modal(en?'SECRET WEAPON COMPLETE':'비밀병기 완성',title,'',[
+  {label:en?'Skip animation':'연출 건너뛰기',run:onAdvance}
+ ]);
+ const overlay=$('modal');
+ overlay.classList.add('secret-acquisition-modal');
+ const card=document.createElement('span');
+ card.className='secret-acquisition-content';
+ const art=new Image(384,384);
+ art.src=secretWeaponIcon(recipe,PLANES[owner.plane]?.faction);art.alt='';art.className='secret-acquisition-art';
+ const materials=document.createElement('span');
+ materials.className='secret-acquisition-materials';
+ materials.setAttribute('role','group');
+ materials.setAttribute('aria-label',en?'Equipped materials':'보유 재료');
+ for(const id of secretWeaponProgress(owner,recipe).held){
+  const icon=document.createElement('canvas'),name=secretRequirementLabel(id,owner,en);
+  icon.title=name;icon.setAttribute('role','img');icon.setAttribute('aria-label',name);
+  drawUpgradeIcon(icon,id,owner);
+  materials.append(icon);
+ }
+ const summary=document.createElement('strong'),trigger=document.createElement('small');
+ summary.textContent=secretDescription(recipe,en);trigger.textContent=secretTrigger(recipe,en);
+ card.append(art,materials,summary,trigger);$('modalText').replaceChildren(card);
+ const button=$('modalActions').querySelector('button');
+ if(reduced){revealSecretAcquisition(card,button);}
+ else{
+  button.disabled=true;
+  setTimeout(()=>{if(card.isConnected){button.disabled=false;button.focus({preventScroll:true});}},600);
+  setTimeout(()=>{if(card.isConnected)revealSecretAcquisition(card,button);},1600);
+ }
+ sfx('secretEvolve');
+}
+
 function showSecretEvolution(g,e){
   const recipe=SECRET_WEAPON_BY_ID[e.text];if(!recipe)return false;
   recordSecretWeaponDiscovery(g,e);
-  if(g.online&&e.ownerId!==g.localPlayerId)return false;
+  if(e.acquisitionCard||g.online&&e.ownerId!==g.localPlayerId)return false;
  const en=getLocale()==='en',p=g.players?.find(p=>p.id===e.ownerId)||g;
  const names=Object.entries(p.secretWeaponState?.notices||{}).filter(([,until])=>until>g.t).map(([id])=>SECRET_WEAPON_BY_ID[id]).filter(Boolean);
  $('toast').classList.remove('warn');$('toast').textContent=(en?'Secret weapon evolved · ':'비밀병기 진화 · ')+(names.length?names:[recipe]).map(r=>secretName(r,en)).join(' / ');
@@ -704,7 +789,7 @@ const stepGameInner=(g,dt,input)=>{if(g.testMode&&g.trenchDioramaDemoRunning){co
  phone runs the world once per frame instead of twice. */const n=Math.max(1,Math.ceil(dt/.04-1e-6));for(let i=0;i<n;i++)g.update(dt/n,input)};
 let simulationDebt=0,frameTimeEma=1/60;
 // Loaded only for the explicit phone diagnostic page. Normal play allocates no recorder.
-let flightRecorder=null;
+let flightRecorder=null,combatGpuSpike=null;
 function flightContext(){
  const counts={};let managed=0;
  for(const [key,items] of Object.entries(game||{})){
@@ -768,7 +853,7 @@ const stepGame=(g,dt,input)=>{
 };
 function frameInner(now){try{serviceFinalArenaAssets(game);const elapsed=Math.max(0,(now-last)/1000||.016);let dt;if(game?.state==='playing'){simulationDebt+=elapsed;/* A short hitch is repaid over the next frames (at most 3x the device's usual frame time per
  frame) so the world briefly speeds up instead of jumping; slow devices keep their normal step
- and a long stall (>0.5 s) keeps the bounded 1 s catch-up. */frameTimeEma+=(Math.min(elapsed,frameTimeEma*2)-frameTimeEma)*.1;dt=Math.min(simulationDebt>.5?1:Math.max(.05,frameTimeEma*3),simulationDebt);simulationDebt-=dt}else{simulationDebt=0;dt=Math.min(.12,elapsed)}last=now;finalArenaMusic.update(game,{muted,bgmOff,sfxOff,dt});if(regionTransitionUntil&&now>=regionTransitionUntil&&(regionTransitionAssetsReady||now>=regionTransitionUntil+6000)){regionTransitionUntil=0;show('regionTransition',false)}const transitioning=!!game&&regionTransitionUntil>0;setSfxPaused(document.hidden||transitioning||game?.state==='paused');gamepadInput.setFeedbackEnabled(!document.hidden&&!transitioning&&game?.state==='playing');if(transitioning){scheduleGameFrame();return}warmIncomingAircraft(game,now);if(game?.mode==='coop2'){gamepadInput.poll(false);syncGamepadUi('keyboard');game.viewWidth=W;game.viewHeight=H;if(!transitioning){const inputs=coopInput.inputs();if(game.online)onlineLobby.input(game,inputs,joy);else if(joy!=null)inputs.p1={...(inputs.p1||{}),angle:joy};stepGame(game,dt,inputs);coopEvents();if(regionTransitionUntil>0){simulationDebt=0;scheduleGameFrame();return}syncOnlineUpgradeModal();if(game.state==='upgrade'&&$('modal').classList.contains('hidden')&&game.activeUpgrade)showCoopUpgrade(game.activeUpgrade)}coopHud();updateAllyRing(game);relicCooldownTick();flightRecorder?.drawStart();drawCoop(ctx,game,W,H,{deferHostile:true,deferHealPickups:true,terrain:(x,y,w,h)=>paintRegion(game.worldRegion(),x,y,w,h),drawZeppelin,drawFieldArt,fieldArt,fieldArtImg,groundLayer:()=>{if(finalArenaVisible(game))return;const wp=(x,y)=>[x,y];drawFleetLayer(ctx,game,{point:wp});drawTrenchLayer(ctx,game,{point:wp});drawCityAirLayer(ctx,game,{point:wp})}});drawWWIEquipment(ctx,game,W,H,{low:batterySaver,factionFor:p=>PLANES[p.plane]?.faction});drawLegendaryDefenseOverlay(game,ctx,W,H);const _cz=game.camera?.zoom||1;if(game&&!finalArenaVisible(game)){drawCloudCover(ctx,game,{point:(x,y)=>[(x-game.x)*_cz+W/2,(y-game.y)*_cz+H/2],scale:_cz,region:game.worldRegion?.()})}drawHealPickups(game.t,_cz);if(finalArenaVisible(game))drawFinalArenaBoss(ctx,game,W,H,{layer:'hazards'});else drawStageBoss(ctx,game,W,H,{drawZeppelin,drawFieldArt,layer:'hazards'});squadronCutinCheck();drawHostileForeground(ctx,game,W,H,ambient);updateStageBossHud(game);drawHeadOnFeedback(ctx,game,W,H,sfx);drawOperationTargets(ctx,game,W,H,getLocale()==='en',(frontGuideTopCss()+16)*W/(canvasCssWidth||innerWidth),(coarsePointerQuery?.matches?200:105)*W/(canvasCssWidth||innerWidth),guideAvoidRects());drawFinalArenaHud(ctx,game,W,H);intrusionCutinCheck();stageBossCutinCheck();aceWingmanCutinCheck();show('bossCutin',game.state==='playing'&&performance.now()>=bossCardFrom&&performance.now()<bossCutinUntil&&!bossCutinHeld());flightRecorder?.drawEnd();scheduleGameFrame();return}if(!game||(game.state==='playing'&&!transitioning))ambient+=dt;if(game&&!transitioning){let dx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),dy=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0),controller=gamepadInput.poll(!touchSteeringSupported||mobileControlMode==='gamepad'),angle;if(joy!=null){gamepadInput.useTouch();controller.inputMode='touch';angle=joy}else if(dx||dy){gamepadInput.useKeyboard();controller.inputMode='keyboard';angle=Math.atan2(dy,dx)}else if(controller.inputMode==='gamepad'&&(controller.moveX||controller.moveY))angle=Math.atan2(controller.moveY,controller.moveX);else if(mouseSteering&&mouseAngle!==null&&game.state==='playing'){angle=mouseAngle;controller.inputMode='mouse';}if(game.testMode&&game.worldRegion()===13&&game.maanOrbit){const mb=[...game.stageBoss?.stages.encounter?.bodies.values()||[]].find(b=>b.layout);if(mb&&mb.entryAge>=mb.entryDuration){const ox=mb.x-game.x,oy=mb.y-game.y,od=Math.hypot(ox,oy);angle=Math.atan2(oy,ox)+Math.PI/2-Math.max(-.8,Math.min(.8,(od-170)/170));}}syncGamepadUi(controller.inputMode);if(controller.inputMode==='gamepad'){if(controller.reloadJustPressed)game.reload();if(controller.activeJustPressed)game.skill();if(controller.maneuverJustPressed)game.evade();if(controller.pauseJustPressed)pause()}game.viewWidth=W;game.viewHeight=H;stepGame(game,dt,{angle,moveX:controller.moveX,moveY:controller.moveY,fireHeld:controller.inputMode==='gamepad'?controller.fireHeld:undefined,inputMode:controller.inputMode});events();if(regionTransitionUntil>0){simulationDebt=0;scheduleGameFrame();return}hud();if(game.state==='upgrade'&&$('modal').classList.contains('hidden'))showUpgradeModal()}intrusionCutinCheck();stageBossCutinCheck();aceWingmanCutinCheck();show('bossCutin',!!game&&game.state==='playing'&&performance.now()>=bossCardFrom&&performance.now()<bossCutinUntil&&!bossCutinHeld());flightRecorder?.drawStart();hudTags.begin();draw(ambient);drawWWIEquipment(ctx,game,W,H,{low:batterySaver,factionFor:p=>PLANES[p.plane]?.faction});drawLegendaryDefenseOverlay(game,ctx,W,H);drawSupport();drawCampaign(ctx,game,W,H);drawSunStrike(ctx,game,W,H);if(game&&!finalArenaVisible(game)){drawCloudCover(ctx,game,{point:(x,y)=>[x-game.x+W/2,y-game.y+H/2],scale:1,region:game.worldRegion?.()})}drawHealPickups(ambient,1);if(finalArenaVisible(game))drawFinalArenaBoss(ctx,game,W,H,{layer:'hazards'});else drawStageBoss(ctx,game,W,H,{drawZeppelin,drawFieldArt,layer:'hazards'});squadronCutinCheck();drawHostileForeground(ctx,game,W,H,ambient);updateStageBossHud(game);drawHeadOnFeedback(ctx,game,W,H,sfx);drawFinalArenaHud(ctx,game,W,H);drawOperationTargets(ctx,game,W,H,getLocale()==='en',(frontGuideTopCss()+16)*W/(canvasCssWidth||innerWidth),(coarsePointerQuery?.matches?200:105)*W/(canvasCssWidth||innerWidth),guideAvoidRects());drawRuralFrontGuides();hudTags.end();killFeedbackFrame();flightRecorder?.drawEnd();if(game?.mode==='campaign')campaignHud();if(now>toastUntil)show('toast',false);if(now>cutinUntil||!game||['lost','won'].includes(game.state))show('skillCutin',false);scheduleGameFrame()}catch(frameErr){console.error('[headon]',frameErr);if(++frameErrors>20)reportFrameFatal(frameErr);else scheduleGameFrame()}}function frame(now,fromCaptureClock=false){
+ and a long stall (>0.5 s) keeps the bounded 1 s catch-up. */frameTimeEma+=(Math.min(elapsed,frameTimeEma*2)-frameTimeEma)*.1;dt=Math.min(simulationDebt>.5?1:Math.max(.05,frameTimeEma*3),simulationDebt);simulationDebt-=dt}else{simulationDebt=0;dt=Math.min(.12,elapsed)}last=now;finalArenaMusic.update(game,{muted,bgmOff,sfxOff,dt});if(regionTransitionUntil&&now>=regionTransitionUntil&&(regionTransitionAssetsReady||now>=regionTransitionUntil+6000)){regionTransitionUntil=0;show('regionTransition',false)}const transitioning=!!game&&regionTransitionUntil>0;setSfxPaused(document.hidden||transitioning||game?.state==='paused');gamepadInput.setFeedbackEnabled(!document.hidden&&!transitioning&&game?.state==='playing');if(transitioning){scheduleGameFrame();return}warmIncomingAircraft(game,now);if(game?.mode==='coop2'){gamepadInput.poll(false);syncGamepadUi('keyboard');game.viewWidth=W;game.viewHeight=H;if(!transitioning){const inputs=coopInput.inputs();if(game.online)onlineLobby.input(game,inputs,joy);else if(joy!=null)inputs.p1={...(inputs.p1||{}),angle:joy};stepGame(game,dt,inputs);coopEvents();if(regionTransitionUntil>0){simulationDebt=0;scheduleGameFrame();return}syncOnlineUpgradeModal();if(game.state==='upgrade'&&$('modal').classList.contains('hidden')&&game.activeUpgrade)showCoopUpgrade(game.activeUpgrade)}coopHud();updateAllyRing(game);relicCooldownTick();flightRecorder?.drawStart();combatGpuSpike?.begin();drawCoop(ctx,game,W,H,{deferHostile:true,deferHealPickups:true,terrain:(x,y,w,h)=>paintRegion(game.worldRegion(),x,y,w,h),drawZeppelin,drawFieldArt,fieldArt,fieldArtImg,groundLayer:()=>{if(finalArenaVisible(game))return;const wp=(x,y)=>[x,y];drawFleetLayer(ctx,game,{point:wp});drawTrenchLayer(ctx,game,{point:wp});drawCityAirLayer(ctx,game,{point:wp})}});drawWWIEquipment(ctx,game,W,H,{low:batterySaver,factionFor:p=>PLANES[p.plane]?.faction});drawLegendaryDefenseOverlay(game,ctx,W,H);const _cz=game.camera?.zoom||1;if(game&&!finalArenaVisible(game)){drawCloudCover(ctx,game,{point:(x,y)=>[(x-game.x)*_cz+W/2,(y-game.y)*_cz+H/2],scale:_cz,region:game.worldRegion?.()})}drawHealPickups(game.t,_cz);if(finalArenaVisible(game))drawFinalArenaBoss(ctx,game,W,H,{layer:'hazards'});else drawStageBoss(ctx,game,W,H,{drawZeppelin,drawFieldArt,layer:'hazards'});squadronCutinCheck();drawHostileForeground(ctx,game,W,H,ambient);updateStageBossHud(game);drawHeadOnFeedback(ctx,game,W,H,sfx);drawOperationTargets(ctx,game,W,H,getLocale()==='en',(frontGuideTopCss()+16)*W/(canvasCssWidth||innerWidth),(coarsePointerQuery?.matches?200:105)*W/(canvasCssWidth||innerWidth),guideAvoidRects());drawFinalArenaHud(ctx,game,W,H);intrusionCutinCheck();stageBossCutinCheck();aceWingmanCutinCheck();show('bossCutin',game.state==='playing'&&performance.now()>=bossCardFrom&&performance.now()<bossCutinUntil&&!bossCutinHeld());combatGpuSpike?.end();flightRecorder?.drawEnd();scheduleGameFrame();return}if(!game||(game.state==='playing'&&!transitioning))ambient+=dt;if(game&&!transitioning){let dx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),dy=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0),controller=gamepadInput.poll(!touchSteeringSupported||mobileControlMode==='gamepad'),angle;if(joy!=null){gamepadInput.useTouch();controller.inputMode='touch';angle=joy}else if(dx||dy){gamepadInput.useKeyboard();controller.inputMode='keyboard';angle=Math.atan2(dy,dx)}else if(controller.inputMode==='gamepad'&&(controller.moveX||controller.moveY))angle=Math.atan2(controller.moveY,controller.moveX);else if(mouseSteering&&mouseAngle!==null&&game.state==='playing'){angle=mouseAngle;controller.inputMode='mouse';}if(game.testMode&&game.worldRegion()===13&&game.maanOrbit){const mb=[...game.stageBoss?.stages.encounter?.bodies.values()||[]].find(b=>b.layout);if(mb&&mb.entryAge>=mb.entryDuration){const ox=mb.x-game.x,oy=mb.y-game.y,od=Math.hypot(ox,oy);angle=Math.atan2(oy,ox)+Math.PI/2-Math.max(-.8,Math.min(.8,(od-170)/170));}}syncGamepadUi(controller.inputMode);if(controller.inputMode==='gamepad'){if(controller.reloadJustPressed)game.reload();if(controller.activeJustPressed)game.skill();if(controller.maneuverJustPressed)game.evade();if(controller.pauseJustPressed)pause()}game.viewWidth=W;game.viewHeight=H;stepGame(game,dt,{angle,moveX:controller.moveX,moveY:controller.moveY,fireHeld:controller.inputMode==='gamepad'?controller.fireHeld:undefined,inputMode:controller.inputMode});events();if(regionTransitionUntil>0){simulationDebt=0;scheduleGameFrame();return}hud();if(game.state==='upgrade'&&$('modal').classList.contains('hidden'))showUpgradeModal()}intrusionCutinCheck();stageBossCutinCheck();aceWingmanCutinCheck();show('bossCutin',!!game&&game.state==='playing'&&performance.now()>=bossCardFrom&&performance.now()<bossCutinUntil&&!bossCutinHeld());flightRecorder?.drawStart();combatGpuSpike?.begin();hudTags.begin();draw(ambient);drawWWIEquipment(ctx,game,W,H,{low:batterySaver,factionFor:p=>PLANES[p.plane]?.faction});drawLegendaryDefenseOverlay(game,ctx,W,H);drawSupport();drawCampaign(ctx,game,W,H);drawSunStrike(ctx,game,W,H);if(game&&!finalArenaVisible(game)){drawCloudCover(ctx,game,{point:(x,y)=>[x-game.x+W/2,y-game.y+H/2],scale:1,region:game.worldRegion?.()})}drawHealPickups(ambient,1);if(finalArenaVisible(game))drawFinalArenaBoss(ctx,game,W,H,{layer:'hazards'});else drawStageBoss(ctx,game,W,H,{drawZeppelin,drawFieldArt,layer:'hazards'});squadronCutinCheck();drawHostileForeground(ctx,game,W,H,ambient);updateStageBossHud(game);drawHeadOnFeedback(ctx,game,W,H,sfx);drawFinalArenaHud(ctx,game,W,H);drawOperationTargets(ctx,game,W,H,getLocale()==='en',(frontGuideTopCss()+16)*W/(canvasCssWidth||innerWidth),(coarsePointerQuery?.matches?200:105)*W/(canvasCssWidth||innerWidth),guideAvoidRects());drawRuralFrontGuides();hudTags.end();killFeedbackFrame();combatGpuSpike?.end();flightRecorder?.drawEnd();if(game?.mode==='campaign')campaignHud();if(now>toastUntil)show('toast',false);if(now>cutinUntil||!game||['lost','won'].includes(game.state))show('skillCutin',false);scheduleGameFrame()}catch(frameErr){console.error('[headon]',frameErr);if(++frameErrors>20)reportFrameFatal(frameErr);else scheduleGameFrame()}finally{combatGpuSpike?.end()}}function frame(now,fromCaptureClock=false){
  if(combatCaptureClockTimer!==null&&!fromCaptureClock)return;
  const state=game?.state||'hangar';
  if(flightRecorder?.recording){
@@ -1660,6 +1745,9 @@ function showCoopUpgrade(item){
  if(game.online){$('modal').dataset.onlineUpgrade=String(item.id);document.body.classList.toggle('online-upgrade-wait',item.playerId!==game.localPlayerId);}
  if(game.online&&item.playerId!==game.localPlayerId){modal('ONLINE CO-OP','동료 강화 선택 중','동료가 선택하면 전투가 계속됩니다.',[]);return;}
  const p=game.player(item.playerId);coopInput.clear();coopInput.itemId=item.id;coopInput.selection=0;document.body.classList.toggle('coop-p2-choice',p.id==='p2');
+ if(item.kind==='secret-acquisition'){
+  showSecretAcquisition(p,SECRET_WEAPON_BY_ID[item.secretWeapon],()=>chooseCoop(item.id,'continue'));return;
+ }
  if(item.replacement||item.captured){showIntrusionEquipmentModal(p,item,id=>chooseCoop(item.id,id));highlightCoopChoice(0);return}
  if(item.kind==='doctrine'||item.kind==='composite'){showTacticalModal(item,p,id=>chooseCoop(item.id,id));highlightCoopChoice(0);return}
  modal(game.online?'LV. '+item.level+' · 내 기체 강화':'COOP · '+p.id.toUpperCase()+' · LV. '+item.level,game.online?'강화 선택':t('coop.choice.title',{player:p.id.toUpperCase()+' '+p.nickname}),game.online?'강화 1개를 선택하세요.':t('coop.choice.text',{pilot:pilotName(p.pilot,PILOTS[p.pilot].name),controls:t(p.id==='p1'?'coop.choice.p1':'coop.choice.p2'),count:game.pendingLevelUps.length}),item.choices.map(u=>({owner:p,upgradeId:u.id,rarity:u.rarity,label:'['+rarityName(u.rarity)+'] '+u.name,desc:upgradeDescription(u.id,u.rarity,p),run:()=>chooseCoop(item.id,u.id)})));highlightCoopChoice(0);
@@ -1673,7 +1761,9 @@ function syncOnlineUpgradeModal(){
  if(game.state==='playing')show('modal',false);else if(game.state==='paused')showCoopPause();
 }
 function chooseCoop(itemId,id){
- if(game?.mode!=='coop2'||game.activeUpgrade?.id!==itemId||!choiceTransaction.accept(game))return;coopInput.clear();
+ if(game?.mode!=='coop2'||game.activeUpgrade?.id!==itemId)return;
+ if(game.activeUpgrade.kind==='secret-acquisition'&&!advanceSecretAcquisition())return;
+ if(!choiceTransaction.accept(game))return;coopInput.clear();
  if(game.online&&!game.host){if(game.chooseUpgrade(itemId,id)){$('modalTitle').textContent='선택 적용 중';for(const button of $('modalActions').querySelectorAll('button'))button.disabled=true;}else choiceTransaction.retry(game);return;}
  if(!game.chooseUpgrade(itemId,id)){choiceTransaction.retry(game);return;}last=performance.now();sound(750,.12);
  if(game.state==='upgrade')coopEvents();else if(game.state==='paused')showCoopPause();else{show('modal',false);document.body.classList.remove('coop-p2-choice')}
@@ -1719,10 +1809,13 @@ function coopEvents(){
 }
 function coopRankingText(rows){return rows.length?rows.map((r,i)=>`${['🥇','🥈','🥉'][i]||i+1+'.'} ${r.players.map(p=>p.name+' ('+pilotName(p.pilot,PILOTS[p.pilot]?.name||p.pilot)+')').join(' + ')}\n${t('coop.team',{faction:t(r.faction==='central'?'faction.central':'faction.entente')})} · ${t('coop.result.summary',{score:r.score,seconds:r.durationSeconds})}`).join('\n\n'):t('coop.ranking.empty')}
 const OPERATION_BRIEFINGS={
- prototype:['시험기 호위','시험기 곁에서 검문점 3곳을 통과하세요. 좌우 추격조와 적 에이스를 막고 시험기를 철수시키세요.','신형기 양산','Prototype escort','Stay with the prototype through three test gates. Repel flanking fighters and the enemy ace to cover its exit.','Improved friendly aircraft'],
- cargo:['비밀병기 탈취','터널 전에 기관차를 멈추고 대공 화차와 폭파조를 제압하세요. 온전한 화물 상공을 5초 연속 지키세요.','노획 특수장비','Secret cargo raid','Stop the engine before the tunnel. Eliminate flak and demolition crews, then hold over intact cargo for five continuous seconds.','Captured equipment'],
- squadron:['특수편대 구출','흩어진 편대기 가까이 날아 재집결시키세요. 추격기를 떼어내고 5기 중 최소 3기를 탈출시키세요.','특수편대 합류','Squadron rescue','Fly close to scattered aircraft to rally them. Drive off their pursuers and extract at least three of the five.','Squadron joins'],
- ace:['에이스 구출','손상된 에이스 곁에서 4초간 재시동을 엄호하세요. 가까운 추격기를 떼어내고 탈출시키세요.','에이스 파일럿 합류','Ace rescue','Fly alongside the damaged ace for four seconds to cover the engine restart. Drive off pursuers and escort the ace out.','Ace pilot joins']
+ prototype:['시험기 호위','시험기 옆 편대 자리를 지키면 시험기가 빨라집니다. 검문점 5곳을 통과시키세요.','신형기 양산','Prototype escort','Hold the wing slot and the prototype flies faster. Get it through five gates.','Improved friendly aircraft'],
+ cargo:['비밀병기 탈취','선로를 따라 쏴야 장갑이 뚫립니다. 터널 전에 기관차를 멈추고 화물을 확보하세요.','노획 특수장비','Secret cargo raid','Fire along the rails to pierce the armour. Stop the engine before the tunnel and secure the cargo.','Captured equipment'],
+ squadron:['특수편대 구출','편대기 곁에 잠시 머물러 합류시키고, 3기를 끌고 탈출하세요.','특수편대 합류','Squadron rescue','Hover by each aircraft to rally it, then lead three to the exit.','Squadron joins'],
+ ace:['에이스 구출','에이스 곁 원 안에서 재시동을 지키세요. 추격기는 원 안에서 격추하세요.','에이스 파일럿 합류','Ace rescue','Guard the restart from inside the ring beside the ace. Shoot pursuers from the ring.','Ace pilot joins'],
+ race:['공중질주','관문 12개를 에이스보다 먼저 통과하세요. 정중앙을 지나면 가속됩니다.','최고 속도 증가','Air race','Clear twelve gates before the ace. A centre pass gives a boost.','Higher top speed'],
+ barrage:['포격지대 돌파','줄어드는 원을 보고 빈 칸으로 피하세요. 4번 맞으면 실패합니다.','폭탄 계열 강화 3회','Barrage run','Read the shrinking circles and fly the open lanes. Four hits and you fail.','Three bomb upgrades'],
+ dogfight:['에이스 결투','에이스의 꼬리를 물어 결정타 3번을 먼저 넣으세요.','훈장 특수장비','Ace duel','Get on the ace\'s tail and land three decisive bursts first.','Medal equipment']
 };
 function operationBriefing(id,run){
  if(id!=='submarine')return OPERATION_BRIEFINGS[id];
@@ -2216,8 +2309,19 @@ modal=(tag,title,text,buttons)=>{
   const priority={immediate:0,near:1,material:2};
   evolution.sort((a,b)=>priority[a.hint]-priority[b.hint]);
   const steps=q=>q.materials.length+q.missing.reduce((n,[,c])=>n+c,0),label=q=>q.hint==='immediate'?(en?'Completes a secret weapon':'획득 시 비밀병기 완성'):q.hint==='near'?(en?'Secret weapon in '+steps(q)+(steps(q)>1?' steps':' step'):'비밀병기까지 '+steps(q)+'단계'):(en?'Secret weapon material':'비밀병기 재료');
-  const details=evolution.map(({recipe,hint,missing})=>[secretWeaponDiscovered(recipe.id)?secretName(recipe,en):'',hint==='near'?missing.map(([id,n])=>secretRequirementLabel(id,p,en)+' ×'+n).join(' + '):''].filter(Boolean).join(' · ')),lines=evolution.map((q,i)=>label(q)+(details[i]?' · '+details[i]:''));
-  const badge=document.createElement('small'),text=document.createElement('span'),more=document.createElement('em');badge.className='secret-choice-hint';badge.dataset.hint=evolution[0].hint;text.textContent=label(evolution[0]);badge.append(text);if(details[0]){more.textContent='· '+details[0];badge.append(more)}badge.title=lines.join('\n');card.title+='\n'+badge.title;card.append(badge);
+  const details=evolution.map(({recipe,hint,missing,materials})=>[
+   secretWeaponDiscovered(recipe.id)?secretName(recipe,en):'',
+   hint==='immediate'?'':[
+    ...materials.map(group=>group.map(id=>secretRequirementLabel(id,p,en)).join(en?' or ':' 또는 ')),
+    ...missing.map(([id,n])=>secretRequirementLabel(id,p,en)+' ×'+n)
+   ].join(' + ')
+  ].filter(Boolean).join(' · ')),lines=evolution.map((q,i)=>label(q)+(details[i]?' · '+details[i]:''));
+  const badge=document.createElement('small'),text=document.createElement('span'),more=document.createElement('em');
+  const first=evolution[0],known=secretWeaponDiscovered(first.recipe.id);
+  badge.className='secret-choice-hint';badge.dataset.hint=first.hint;
+  text.textContent=known?(first.hint==='immediate'?(en?'Evolves':'진화'):(en?steps(first)+' to go':steps(first)+'단계')):label(first);
+  badge.append(text);if(details[0]){more.textContent='· '+details[0];badge.append(more)}
+  badge.title=lines.join('\n');card.title+='\n'+badge.title;card.append(badge);
  }
  if(b.rarity==='legendary'){
   card.onclick=()=>choiceTransaction.run(card._choiceTicket,card._choiceAction,{delay:280,begin:()=>{$('modal').classList.add('equipping156');card.classList.add('equipping156');for(const el of $('modalActions').querySelectorAll('button'))el.disabled=true;},cleanup:()=>{$('modal').classList.remove('equipping156');card.classList.remove('equipping156');for(const el of $('modalActions').querySelectorAll('button'))el.disabled=false;}});
@@ -2675,7 +2779,16 @@ function renderTacticalCodex(anchor){
      const heading=tacticalElement('div',undefined,'tactical-detail-heading');
      if(known)heading.append(icon());heading.append(tacticalElement('h3',name));detail.append(back,heading);
      if(known)detail.append(tacticalElement('p',secretRules(recipe,en),'tactical-detail-copy'));
-     detail.append(tacticalElement('h4',en?'Evolution conditions':'진화 조건'),tacticalElement('p',condition,'tactical-progress'));back.focus();
+     detail.append(tacticalElement('h4',en?'Evolution conditions':'진화 조건'),tacticalElement('p',condition,'tactical-progress'));
+     if(game){
+      const {held,materials,missing,fitted}=secretWeaponProgress(owner,recipe),nameOf=id=>secretRequirementLabel(id,owner,en);
+      if(held.length)detail.append(tacticalElement('p',(en?'Equipped · ':'보유 · ')+held.map(nameOf).join(' + '),'tactical-progress'));
+      const remaining=[...materials.map(ids=>ids.map(nameOf).join(en?' or ':' 또는 ')),...missing.map(([id,n])=>nameOf(id)+' ×'+n)];
+      if(fitted===recipe.id)detail.append(tacticalElement('p',en?'Fitted':'장착 완료','tactical-progress'));
+      else if(fitted)detail.append(tacticalElement('p',en?'Base equipment already evolved':'기반 장비가 이미 진화함','tactical-progress'));
+      else if(remaining.length)detail.append(tacticalElement('p',(en?'Needed · ':'부족 · ')+remaining.join(' + '),'tactical-progress'));
+     }
+     back.focus();
     };
    }
   }
@@ -2892,6 +3005,51 @@ function syncMainObjectiveHud(en){
  const t=c.time==null?'1':String(c.time);if(main.style.getPropertyValue('--mo-time')!==t)main.style.setProperty('--mo-time',t);
  main.classList.remove('hidden');
 }
+// Mission strips (20261121): the flight HUD shows each mission as one short line with an
+// info mark; tapping it pauses the sortie and opens the full objective, status and briefing.
+// The full card text is still written to the hidden title/objective/meta nodes every tick, so
+// the popup reads exactly what the card would have said.
+const MISSION_STRIP_PARTS=2;
+function shortMissionLine(text){return String(text||'').trim().split(' · ').slice(0,MISSION_STRIP_PARTS).join(' · ')}
+function missionStripNode(panel){
+ let short=panel.querySelector(':scope>.mission-short');
+ if(!short){
+  short=document.createElement('b');short.className='mission-short';
+  const info=document.createElement('i');info.className='mission-info';info.setAttribute('aria-hidden','true');info.textContent='i';
+  panel.append(short,info);panel.setAttribute('role','button');panel.tabIndex=0;
+  panel.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();openMissionDetail(panel)});
+  panel.addEventListener('pointerdown',e=>e.stopPropagation());
+  panel.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openMissionDetail(panel)}});
+ }
+ return short;
+}
+function syncMissionStrips(){
+ const en=getLocale()==='en';
+ const ev=$('eventMissionHud'),obj=$('eventMissionObjective');
+ if(ev&&obj&&!ev.classList.contains('hidden')){
+  // The two-front W/E rows already are a compact live list: leave that card as it is.
+  const plain=!obj.firstElementChild;ev.classList.toggle('mission-strip',plain);
+  if(plain){const short=missionStripNode(ev);__txt(short,shortMissionLine(obj.textContent));__attr(ev,'aria-label',(en?'Mission details: ':'임무 자세히: ')+short.textContent)}
+ }
+ const mo=$('mainObjectiveHud');
+ if(mo&&!mo.classList.contains('hidden')){
+  mo.classList.add('mission-strip');
+  const task=$('mainObjectiveTask')?.textContent||$('mainObjectiveTitle')?.textContent,clock=$('mainObjectiveClock')?.textContent;
+  const short=missionStripNode(mo);__txt(short,shortMissionLine(task)+(clock?' · '+clock:''));__attr(mo,'aria-label',(en?'Clear condition: ':'클리어 조건: ')+short.textContent);
+ }
+}
+function openMissionDetail(panel){
+ if(!game||game.mode==='coop2'||game.state!=='playing')return;
+ const en=getLocale()==='en',main=panel.id==='mainObjectiveHud',text=id=>($(id)?.textContent||'').trim();
+ const lines=main?[text('mainObjectiveTask'),text('mainObjectiveClock')&&(en?'Time left ':'남은 시간 ')+text('mainObjectiveClock'),text('mainObjectiveMeta')]
+  :[[...($('eventMissionObjective')?.childNodes||[])].map(n=>n.textContent).join('\n'),text('eventMissionMeta')];
+ game.state='paused';keys={};resetSteeringInput();
+ const status=lines.filter(Boolean).map((l,i)=>i?l.split(' · ').join('\n'):l);
+ const op=!main&&game.operationBattle?.id?operationBriefing(game.operationBattle.id,game):null;
+ if(op)status.push(en?op[4]:op[1]);
+ modal(main?(en?'CLEAR CONDITION':'클리어 조건'):(en?'MISSION':'임무'),text(main?'mainObjectiveTitle':'eventMissionTitle')||(en?'Mission':'임무'),status.join('\n\n'),[{label:en?'Resume':'계속',run:resume}]);
+ $('modal').classList.add('mission-detail-modal');
+}
 function syncBattlefieldMissionHud(){
  const event=game?.battlefieldEvents?.current,panel=$('eventMissionHud'),state=game?.battlefieldEvents,now=game?.t||0,en=getLocale()==='en',rewards=[];
  syncMainObjectiveHud(en);
@@ -2950,7 +3108,7 @@ let missionHudAt=-1e9,missionHudRun=null;
 // Reward-only mission card reads as a medal (tap for the text). Touch the DOM only on change.
 var rewardOnlyMission=false;
 function syncRewardMedal(){const panel=$('eventMissionHud');if(!panel)return;const on=!!rewardOnlyMission;if(panel.classList.contains('reward-only156')!==on)panel.classList.toggle('reward-only156',on);const tip=on?rewardOnlyMission:'';if((panel.getAttribute('title')||'')!==tip){if(tip)panel.setAttribute('title',tip);else panel.removeAttribute('title')}}
-syncBattlefieldEventUi=()=>{syncBattlefieldEventUiWithMissionHud();{const n=performance.now();if(n-missionHudAt>=100||game!==missionHudRun){missionHudAt=n;missionHudRun=game;syncBattlefieldMissionHud();syncRewardMedal();}}const result=game?.battlefieldEvents?.result;if(!result){shownBattlefieldFeedback='';return}const signature=result.id+':'+result.outcome;if(signature===shownBattlefieldFeedback)return;shownBattlefieldFeedback=signature;if(result.outcome==='completed'){const rw=eventRewardText(result.type);$('toast').textContent=t('event.complete')+(rw?' · '+rw:'');show('toast');toastUntil=performance.now()+2300}else if(result.outcome==='missed'){$('toast').textContent=facilityMission(result)?(getLocale()==='en'?'Opportunity passed · no penalty':'기회 목표 종료 · 불이익 없음'):t(result.reason==='cargoExpired'?'event.transportCargoExpired':'event.transportEscaped');show('toast');toastUntil=performance.now()+1800}else if(result.outcome==='failed'){$('toast').textContent=t(`event.failedReason.${result.reason||'timeExpired'}`);show('toast');toastUntil=performance.now()+1800}};
+syncBattlefieldEventUi=()=>{syncBattlefieldEventUiWithMissionHud();{const n=performance.now();if(n-missionHudAt>=100||game!==missionHudRun){missionHudAt=n;missionHudRun=game;syncBattlefieldMissionHud();syncMissionStrips();syncRewardMedal();}}const result=game?.battlefieldEvents?.result;if(!result){shownBattlefieldFeedback='';return}const signature=result.id+':'+result.outcome;if(signature===shownBattlefieldFeedback)return;shownBattlefieldFeedback=signature;if(result.outcome==='completed'){const rw=eventRewardText(result.type);$('toast').textContent=t('event.complete')+(rw?' · '+rw:'');show('toast');toastUntil=performance.now()+2300}else if(result.outcome==='missed'){$('toast').textContent=facilityMission(result)?(getLocale()==='en'?'Opportunity passed · no penalty':'기회 목표 종료 · 불이익 없음'):t(result.reason==='cargoExpired'?'event.transportCargoExpired':'event.transportEscaped');show('toast');toastUntil=performance.now()+1800}else if(result.outcome==='failed'){$('toast').textContent=t(`event.failedReason.${result.reason||'timeExpired'}`);show('toast');toastUntil=performance.now()+1800}};
 const battlefieldMissionDraw=draw;
 function drawBattlefieldMissionTarget(target,index,total,eventType,detail){
  // Protect targets (rescue/escort) read teal "호위 대상" with a health bar; strike targets read
@@ -3008,6 +3166,27 @@ const HEADON_TEST_REGION_NAMES=['전원 지대','아드리아해','참호 전선
 const HEADON_TEST_ALLOWED_HOSTS=new Set(['localhost','127.0.0.1','terminal.local','leesh603.github.io','raw.githack.com']);
 function installHeadOnTestLab(){
  const testHost=globalThis.location?.hostname||'';if(!HEADON_TEST_ALLOWED_HOSTS.has(testHost))return;
+ const spikeMode=new URLSearchParams(location.search).get('rendererSpike');
+ if(spikeMode==='gpu'||spikeMode==='canvas'){
+  let failure=null,setting=Promise.resolve();
+  async function setGpu(enabled,options){
+   setting=setting.then(async()=>{
+    combatGpuSpike?.destroy();combatGpuSpike=null;failure=null;
+    if(enabled)try{
+     const {createCombatGpuSpike}=await import('./combat-gpu-spike.js');
+     combatGpuSpike=await createCombatGpuSpike(ctx,options);
+    }catch(error){failure=String(error)}
+    invalidateRender();
+   });
+   await setting;
+   return !!combatGpuSpike;
+  }
+  window.__HEADON_GPU_SPIKE__=Object.freeze({
+   ready:setGpu(spikeMode==='gpu'),setGpu,
+   read:()=>combatGpuSpike?.read()??{disabled:failure,mode:'canvas'},
+   loseContext:()=>combatGpuSpike?.loseContext(),
+  });
+ }
  const configureRegion=(run,region)=>{
   const addon=enableStageBoss(run,{teamFaction:run.mode==='coop2'?run.teamFaction:PLANES[run.plane].faction,heavyHp:run.mode==='coop2'?COOP_BALANCE.heavyHp:1});if(!addon)return null;
   addon.stages.stageIndex=region;addon.stages.orderPosition=addon.stages.order.indexOf(region);addon.stages.phase='explore';addon.stages.encounter=null;

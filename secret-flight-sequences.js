@@ -8,6 +8,7 @@ const clamp=n=>Math.min(1,Math.max(0,n));
 const mix=(a,b,t)=>a+(b-a)*t;
 const pose={};
 const aceHistory=new WeakMap();
+const skillTrailArt={ambush:'smokeTrail',charge:'windStreak',hunt:'engineSmoke'};
 
 function wingPath(wing,now){
  let path=aceHistory.get(wing);
@@ -29,7 +30,9 @@ function strip(c,view,key,x0,y0,x1,y1,width,alpha){
 
 function skillFlight(c,wing,view,now,low){
  const path=wingPath(wing,now),mode=wing._netAcePilotState?.mode;
- if(!['reverse','ambush','dive','charge','hunt'].includes(mode)||path.length<2)return;
+ const maneuver=['reverse','ambush','dive','charge','hunt'].includes(mode);
+ const firing=wing.secretVolleyAt>now;
+ if((!maneuver&&!firing)||path.length<2)return;
  const stride=low?3:2;
  // Reversals leave a hooked inside wake. A diving pair follows both wingtips;
  // the ambush breaks into narrow, widely spaced strips along its actual path.
@@ -41,8 +44,9 @@ function skillFlight(c,wing,view,now,low){
   const first=mode==='dive'||mode==='charge'?-1:inside,last=mode==='dive'||mode==='charge'?1:inside;
   for(let side=first;side<=last;side+=2){
    const spread=side*(mode==='ambush'?10:18);
-   strip(c,view,mode==='ambush'?'smokeWisp':'vaporTrail',from.x-Math.sin(from.a)*spread,from.y+Math.cos(from.a)*spread,
-    to.x-Math.sin(to.a)*spread,to.y+Math.cos(to.a)*spread,mode==='charge'?11:7,clamp(1-age/.48)*.86);
+   const material=skillTrailArt[mode]||(maneuver?'vaporTrail':'smokeHeavy');
+   strip(c,view,material,from.x-Math.sin(from.a)*spread,from.y+Math.cos(from.a)*spread,
+    to.x-Math.sin(to.a)*spread,to.y+Math.cos(to.a)*spread,maneuver?14:16,clamp(1-age/.48)*.88);
   }
  }
 }
@@ -54,7 +58,7 @@ function bomberRack(c,wing,view,art,now){
  const until=(wing.secretBombReadyAt??now)-now;
  const frame=secondPending?'cooperHalf':until>.32?'cooperEmpty':'cooperLoaded';
  const stroke=releasing?Math.sin(Math.PI*clamp((elapsed-(secondPending?0:.30))/.34)):0;
- const width=31,spread=stroke*4,roll=1-stroke*.38;
+ const width=34,spread=stroke*8,roll=1-stroke*.48;
  c.save();c.translate(view.sx(wing.x),view.sy(wing.y));c.rotate(wing.a||0);c.scale(view.z,view.z);
  // Two halves of the painted physical cradle pivot away from the payload,
  // then close on the visibly half-empty / empty rack between actual drops.
@@ -89,10 +93,10 @@ function armorFlight(c,b,view,t,low){
  const y=mix(b.sy+dy*mount,b.y,u)+dx*side*lift*8;
  if(!view.visible(x,y,65))return;
  const angle=a+side*(.28+t*(3.8+slot*.4));
- if(!low&&t>.08&&t<.7){
+ if(t>.08&&t<.78){
   const q=clamp(t-.12),v=1-Math.pow(1-q,1.55),l=Math.sin(Math.PI*q);
   const px=mix(b.sx+dx*mount,b.x,v)-dy*side*l*8,py=mix(b.sy+dy*mount,b.y,v)+dx*side*l*8;
-  strip(c,view,'smokeTrail',px,py,x,y,7,.63*(1-t));
+  strip(c,view,'smokeTrail',px,py,x,y,low?5:7,.67*(1-t));
  }
  c.save();c.translate(view.sx(x),view.sy(y));c.rotate(angle);
  c.scale(1,.32+.68*Math.abs(Math.cos(t*6+slot*.4)));
@@ -100,7 +104,7 @@ function armorFlight(c,b,view,t,low){
  c.restore();
  // Fuze glints stay on the travelling plate while the other five continue
  // independently. They stop when this specific projectile is consumed.
- if(t>.63&&Math.sin((t-.63)*42)>-.2)fx(c,'spark',view.sx(x+Math.cos(angle)*7),view.sy(y+Math.sin(angle)*7),13*z,7*z,angle,1);
+ if(t>.55&&Math.sin((t-.55)*42)>-.2)fx(c,'fireSmall',view.sx(x+Math.cos(angle)*7),view.sy(y+Math.sin(angle)*7),14*z,7*z,angle,.9);
 }
 
 export function drawSecretFlightBomb(c,b,view,low=false){
@@ -115,8 +119,8 @@ export function drawSecretFlightBomb(c,b,view,low=false){
  // pin falls free once, then twin tail vortices stay fixed to its shrinking fins.
  if(t<.32){
   const q=t/.32,side=b.secretReleaseIndex===1?-1:1;
-  fx(c,'bulletBrass',view.sx(b.sx-dx*q*11-dy*side*q*20),view.sy(b.sy-dy*q*11+dx*side*q*20+q*q*8),
-   10*view.z,4*view.z,p.angle+side*q*4,1-q);
+  fx(c,'bulletBrass',view.sx(b.sx-dx*q*17-dy*side*q*23),view.sy(b.sy-dy*q*17+dx*side*q*23+q*q*8),
+   13*view.z,5*view.z,p.angle+side*q*4,1-q);
  }else{
   const pulse=Math.sin(Math.PI*clamp((t-.32)/.68)),fin=5*p.scale;
   for(const side of [-1,1]){
@@ -143,23 +147,25 @@ function wakeCue(c,world,q,v,t,art,low){
  if(path?.length){
   // Segments contain the exact leading and trailing points sampled by the
   // wake-contact test. Breaks never bridge a teleport or a new acceleration.
-  const step=low?path.length:Math.max(1,Math.ceil(path.length/2));
+ const step=Math.max(1,Math.ceil(path.length/(low?2:3)));
   for(let i=0;i<path.length;i+=step){
    const start=path[i],end=path[Math.min(path.length-1,i+step-1)];
    const a0=Math.atan2(start[3]-start[1],start[2]-start[0]),a1=Math.atan2(end[3]-end[1],end[2]-end[0]);
    for(const side of [-1,1]){
     const tip=side*(22+t*10);
-    strip(c,v,'vaporTrail',start[0]-Math.sin(a0)*tip,start[1]+Math.cos(a0)*tip,
-     end[2]-Math.sin(a1)*tip,end[3]+Math.cos(a1)*tip,12+t*8,(1-t)*.94);
+    strip(c,v,side<0?'vaporTrail':'windStreak',start[0]-Math.sin(a0)*tip,start[1]+Math.cos(a0)*tip,
+     end[2]-Math.sin(a1)*tip,end[3]+Math.cos(a1)*tip,10+t*8,(1-t)*.94);
    }
   }
  }
  // Vortices shed alternately from the sampled wingtip strips. Each starts at
  // its own recorded world position, even after the aircraft turns away.
- const side=q.side??(Math.floor(q.at*9)%2?1:-1),ca=Math.cos(q.a),sa=Math.sin(q.a);
- const separation=side*(22+t*18),back=4+t*12;
- art.drawBadinVortex(c,v.sx(q.x-ca*back-sa*separation),v.sy(q.y-sa*back+ca*separation),
-  q.a,side,(27+38*t)*v.z,t,(1-t)*.88);
+ const phase=q.side??(Math.floor(q.at*9)%2?1:-1),ca=Math.cos(q.a),sa=Math.sin(q.a);
+ for(const side of [-1,1]){
+  const separation=side*(21+t*19),back=4+t*12+(side===phase?0:12);
+  art.drawBadinVortex(c,v.sx(q.x-ca*back-sa*separation),v.sy(q.y-sa*back+ca*separation),
+   q.a,side,(29+31*t)*v.z,t,(1-t)*(side===phase?.87:.54));
+ }
 }
 
 function liveWing(world,q){
@@ -170,13 +176,16 @@ function liveWing(world,q){
 function impact(c,q,v,a,t,low){
  const z=v.z,age=t*(q.life||1),fade=1-t,x=v.sx(q.x),y=v.sy(q.y);
  if(q.kind==='armorImpact'){
-  if(age<.22)fx(c,'shellBurst'+Math.min(3,Math.floor(age/.055)),x,y,(49+age*108)*z,(39+age*80)*z,a,1-age/.25);
-  if(age<.13)fx(c,'armorSpark',x,y,37*z,21*z,a,1-age/.13);
+  const scale=(q.radius??44.22)/44.22;
+  if(age<.23)fx(c,'shellBurst'+Math.min(3,Math.floor(age/.058)),x,y,(43+age*115)*z*scale,(24+age*62)*z*scale,a,1-age/.25);
+  if(age<.14)fx(c,'armorSpark',x,y,49*z,19*z,a+Math.PI/2,1-age/.14);
+  if(age>.055)fx(c,'gunSmoke',x+Math.cos(a)*22*t*z,y+Math.sin(a)*22*t*z,
+   (26+19*t)*z,(16+13*t)*z,a,.58*fade);
   const count=low?3:5;
   for(let i=0;i<count;i++){
    const h=a+(i-(count-1)/2)*.52,r=(1-(1-t)**2)*(25+(i%3)*11);
    const px=x+Math.cos(h)*r*z,py=y+(Math.sin(h)*r+31*t*t)*z;
-   if(!drawSecretWarArt(c,'tornPlate',px,py,(9+i%3*3)*z,h+(i%2?-1:1)*age*11,fade)){
+   if(!drawSecretWarArt(c,'tornPlate',px,py,(12+i%3*4)*z,h+(i%2?-1:1)*age*11,fade)){
     fx(c,'metalShard'+i,px,py,13*z,7*z,h+age*8,fade);
    }
   }
@@ -184,9 +193,9 @@ function impact(c,q,v,a,t,low){
  }
  const dx=Math.cos(a),dy=Math.sin(a);
  if(q.impactLayer==='water'&&drawWaterContact(c,x,y,96*z,t,a))return;
- if(age<.27&&q.impactLayer!=='water'){
+ if(age<.33&&q.impactLayer!=='water'){
   const family=q.impactLayer==='air'?'airblast':'bombfx';
-  fx(c,family+Math.min(3,Math.floor(age/.065)),x,y,(82+age*92)*z,(66+age*59)*z,a,1-age/.31);
+  fx(c,family+Math.min(3,Math.floor(age/.075)),x,y,(70+age*106)*z,(56+age*60)*z,a,1-age/.33);
   if(age<.12)fx(c,'fireFlash',x,y,52*z,33*z,a,1-age/.12);
  }
  // A surface blast expands around the impact point; smoke from an airburst
@@ -204,6 +213,11 @@ function impact(c,q,v,a,t,low){
    fx(c,q.impactLayer==='water'?'splashTiny':'dustPuff',x-dy*d*z,y+dx*d*z,(21+slide*24)*z,(10+slide*13)*z,a+side*.27,fade*.76);
   }
  }
+ if(q.impactLayer==='ground'&&age>.07&&age<.72){
+  const phase=(age-.07)/.65,advance=(q.drop===1?1:-1)*phase*22;
+  fx(c,'dirtMix',x+dx*advance*z,y+dy*advance*z,(39+39*phase)*z,(26+22*phase)*z,
+   a,.74*Math.sin(Math.PI*phase));
+ }
 }
 
 export function drawSecretFlightCue(c,world,q,v,art,low=false){
@@ -220,12 +234,13 @@ export function drawSecretFlightCue(c,world,q,v,art,low=false){
    const across=side*(7+31*Math.sin(t*Math.PI/2));
    art.drawBadinVortex(c,ex-dy*across*z-dx*t*19*z,ey+dx*across*z-dy*t*19*z,a,side,(28+33*t)*z,t,fade);
   }
+  if(age<.24)fx(c,'windStreak',ex,ey,(32+16*t)*z,12*z,a+Math.PI/2,1-age/.24);
   return true;
  }
  case 'armorLaunch':{
   // Bolt heads eject toward the incoming hit before individual flying panels
   // arrive; no second ring of projectiles competes with the real six plates.
-  if(age<.16)fx(c,'armorSpark',x+dx*10*z,y+dy*10*z,56*z,30*z,a,1-age/.16);
+  if(age<.17)fx(c,'armorSpark',x+dx*12*z,y+dy*12*z,56*z,21*z,a+Math.PI/2,1-age/.17);
   for(let i=0;i<(low?2:4);i++){
    const side=i%2?1:-1,d=10+t*(21+i*4);
    fx(c,'bulletBrass',x+(dx*d-dy*side*d*.63)*z,y+(dy*d+dx*side*d*.63+t*t*15)*z,8*z,4*z,a+side*t*5,fade);
@@ -234,20 +249,28 @@ export function drawSecretFlightCue(c,world,q,v,art,low=false){
  }
  case 'armorImpact':case 'bomberImpact':impact(c,q,v,a,t,low);return true;
  case 'bomberRelease':
-  // The live bomber rack and the specific falling bomb own this sequence.
+  // This is the brief wake at the real bay at release, while each bomb
+  // continues through its own fall path.
+  if(age<.26)fx(c,'windStreak',x-dx*(6+age*44)*z,y-dy*(6+age*44)*z,
+   (31+age*31)*z,7*z,a,.77*(1-age/.26));
   return true;
  case 'wingAttack':{
   // A brief discharge stays at the shot's real muzzle; its casing and smoke
   // stay behind as the wing leaves instead of tracking a moving muzzle flash.
-  const recoil=clamp(age/.12);
-  if(age<.11)fx(c,q.rear?'muzzleRear':'muzzleTwin',x+dx*25*z,y+dy*25*z,48*z,19*z,a,1-age/.11);
-  fx(c,'bulletBrass',x+(dx*9-dy*(7+recoil*12))*z,y+(dy*9+dx*(7+recoil*12)+recoil*recoil*6)*z,9*z,4*z,a+recoil*3,fade);
+  const recoil=clamp(age/.12),side=(q.wingSlot||0)%2?-1:1,wide=q.mode==='fan'||q.mode==='rally';
+  if(age<.12)fx(c,q.rear?'muzzleRear':wide?'muzzleTwin':'muzzlePistol',
+   x+dx*26*z,y+dy*26*z,(wide?66:49)*z,(wide?25:17)*z,a,1-age/.12);
+  if(age>.021)fx(c,'gunSmoke',x+dx*(29+t*31)*z,y+dy*(29+t*31)*z,
+   (42+21*t)*z,(13+8*t)*z,a,.86*fade);
+  const eject=side*(8+recoil*17);
+  fx(c,'bulletBrass',x+(dx*9-dy*eject)*z,y+(dy*9+dx*eject+recoil*recoil*6)*z,12*z,5*z,a+side*recoil*4,fade);
   return true;
  }
  case 'wingHit':{
   const target=q.targetId!=null&&(world.enemies||[]).find(e=>e.hp>0&&(e.id===q.targetId||e.tailId===q.targetId));
   const ex=v.sx(target?target.x+(q.offsetX||0):q.x),ey=v.sy(target?target.y+(q.offsetY||0):q.y);
-  if(age<.14)fx(c,'armorSpark',ex,ey,43*z,25*z,a,1-age/.14);
+  if(age<.16)fx(c,'armorSpark',ex,ey,57*z,25*z,a,1-age/.16);
+  if(age>.035)fx(c,'gunSmoke',ex-dx*(10+t*21)*z,ey-dy*(10+t*21)*z,(33+t*17)*z,12*z,a,.78*fade);
   fx(c,'debrisShard',x+(dx*29-dy*9)*t*z,y+(dy*29+dx*9+18*t)*t*z,17*z,9*z,a+age*8,fade);
   if(!low&&age<.19)fx(c,'ricochet',x+(dx*19+dy*12)*t*z,y+(dy*19-dx*12)*t*z,17*z,6*z,a-.38,1-age/.19);
   return true;

@@ -1,7 +1,7 @@
 import {synthesisDescription} from './weapon-synthesis.js';
 import {conciseEquipmentChoice} from './equipment-copy.js';
 import {medalDisplayName,prototypeAmmoName} from './equipment-names.js';
-import {passiveMedalFaction,passiveMedalName,passiveMedalDescription} from './passive-medal-copy.js';
+import {passiveMedalFaction,passiveMedalName} from './passive-medal-copy.js';
 import {RARE_SPECIALIZATIONS} from './rare-specializations.js';
 // Categories: current 강화 and 특수장비(개편) sheets. Blank merged cells inherit the category above.
 // Telescope category follows the user-requested machine-gun-only effect.
@@ -25,7 +25,6 @@ export function reinforcementName(u,p,planes){if(u.id==='passiveMedal')return pa
 export function reinforcementIconId(id,faction){return id==='prototypeAmmo'?'prototypeAmmo-'+(faction==='entente'?'entente':'central'):WEAPON_MOD_BY_ID[id]?.icon||id}
 export function choiceDescription(id,description,owner){
  const composed=synthesisDescription(owner,id,getLocale(),true);if(composed)return composed;
- if(id==='passiveMedal')return getLocale()==='en'?"Enhances the pilot’s unique Passive.":'파일럿 고유 패시브를 강화합니다.';
  // Cards state the key effect and cost; held/codex text retains exact parameters.
  return cleanDescription(conciseEquipmentChoice(id,description,getLocale()));
 }
