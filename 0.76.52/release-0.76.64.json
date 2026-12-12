@@ -1,0 +1,33 @@
+{
+  "source_main": "e7aff89a751c0842abce0f6e464db64ce9a2faa4",
+  "source_tree": "a9787c11d60c1ebb8f4f4c030e00e3b5c59c18b8",
+  "release": "0.76.64",
+  "base": "0.76.52",
+  "included_pull_requests": [
+    1574,
+    1575,
+    1576,
+    1577,
+    1578,
+    1579,
+    1580
+  ],
+  "verified_export": {
+    "source": "e7aff89a751c0842abce0f6e464db64ce9a2faa4",
+    "patches": {
+      "0.76.52": {
+        "base_apk_sha": "17cc89d4822553021e558311bce82236aca5c3d834f4f6547bc44143c64f4e96",
+        "changed": 1470,
+        "patch": {
+          "schema": 1,
+          "base": "0.76.52",
+          "revision": 12,
+          "version": "0.76.64",
+          "url": "https://raw.githubusercontent.com/leesh603/head-on-test-preview/android-patches/0.76.52/headon-0.76.64-0.76.52-r12.pck",
+          "bytes": 98799956,
+          "sha256": "883d4b5e1a3a824c0c55f351c4f144089c5791cf76fbee5a41eba695f7c0856f"
+        }
+      }
+    }
+  }
+}
