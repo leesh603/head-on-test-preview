@@ -1,0 +1,65 @@
+{
+  "source_main": "9fca8b82ff4d0403e4fbe9a9a1902f5353dc9a20",
+  "source_tree": "8293ddf252eb447ca8241edf1c4f52328c203236",
+  "base": "0.76.52",
+  "release": "0.76.72",
+  "included_pull_requests": [
+    1650,
+    1655,
+    1671,
+    1673,
+    1675,
+    1677,
+    1678,
+    1679,
+    1680,
+    1681,
+    1682,
+    1683,
+    1684,
+    1685,
+    1686,
+    1687,
+    1688,
+    1689,
+    1690,
+    1691,
+    1692,
+    1693,
+    1694,
+    1695,
+    1696,
+    1697,
+    1698,
+    1700,
+    1701,
+    1702,
+    1704,
+    1705,
+    1708,
+    1709,
+    1710,
+    1711,
+    1715,
+    1716
+  ],
+  "integration_pull_request": 1714,
+  "verified_export": {
+    "source": "9fca8b82ff4d0403e4fbe9a9a1902f5353dc9a20",
+    "patches": {
+      "0.76.52": {
+        "base_apk_sha": "17cc89d4822553021e558311bce82236aca5c3d834f4f6547bc44143c64f4e96",
+        "changed": 1707,
+        "patch": {
+          "schema": 1,
+          "base": "0.76.52",
+          "revision": 20,
+          "version": "0.76.72",
+          "url": "https://raw.githubusercontent.com/leesh603/head-on-test-preview/android-patches/0.76.52/headon-0.76.72-0.76.52-r20.pck",
+          "bytes": 103969700,
+          "sha256": "6330bdc8c4b1601ad92548af3125afcb6ca8db2b197f6e15ec61d2314a72a995"
+        }
+      }
+    }
+  }
+}
