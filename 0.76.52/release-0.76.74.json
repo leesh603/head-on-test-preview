@@ -1,0 +1,47 @@
+{
+  "source_main": "ac2f40b4c72ba9ea97c30130979b06f1e56ab004",
+  "source_tree": "dcf18ae621fd7ccd83a78622ba9bd53b8878dd3c",
+  "base": "0.76.52",
+  "release": "0.76.74",
+  "included_pull_requests": [
+    1739,
+    1744,
+    1745,
+    1746,
+    1747,
+    1748,
+    1749,
+    1750,
+    1751,
+    1752,
+    1753,
+    1754,
+    1755
+  ],
+  "integration_pull_request": 1762,
+  "verified_export": {
+    "source": "ac2f40b4c72ba9ea97c30130979b06f1e56ab004",
+    "patches": {
+      "0.76.52": {
+        "base_apk_sha": "17cc89d4822553021e558311bce82236aca5c3d834f4f6547bc44143c64f4e96",
+        "changed": 1884,
+        "patch": {
+          "schema": 1,
+          "base": "0.76.52",
+          "revision": 22,
+          "version": "0.76.74",
+          "url": "https://raw.githubusercontent.com/leesh603/head-on-test-preview/android-patches/0.76.52/headon-0.76.74-0.76.52-r22.pck",
+          "bytes": 104293852,
+          "sha256": "046eef5b5341c15b7ca3272ca0fed4be6b27401208bbfa1fe2ae441449564dc7"
+        }
+      }
+    }
+  },
+  "android_export_override": {
+    "assets/terrain/fronts/ardennes.webp": {
+      "compress/mode": 1,
+      "compress/lossy_quality": 0.99,
+      "mipmaps/generate": true
+    }
+  }
+}
