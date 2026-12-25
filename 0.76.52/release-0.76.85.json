@@ -1,0 +1,39 @@
+{
+  "source_main": "a3a08063b0d84aaf1056c86f1e3a645d6336f970",
+  "source_tree": "6852262eb88ce611b6219172344a7ab9a83ca508",
+  "base": "0.76.52",
+  "release": "0.76.85",
+  "included_pull_requests": [
+    1944,
+    1945,
+    1946,
+    1947,
+    1948,
+    1949,
+    1950,
+    1951,
+    1952,
+    1953,
+    1954,
+    1955,
+    1956,
+    1957,
+    1958
+  ],
+  "integration_pull_request": 1959,
+  "export_adjustment": "Explicit preload aliases OtaGreatDogfight, OtaFrontWeather and OtaWeatherLayer in sortie, living_battlefield, weather_layer and storm_sound for the original launcher class cache.",
+  "adjustment_sha256": "d3a7dbca785a72fdaf1c8174bb5567ade11060b8743dac0bc03ee1bc4898ebbd",
+  "previous_pack_sha256": "5bf9a193db5227da2e663e698862a7ca48bb7f5a23a040a83d0cd9a2ea7dbda6",
+  "base_apk_sha": "17cc89d4822553021e558311bce82236aca5c3d834f4f6547bc44143c64f4e96",
+  "patch": {
+    "schema": 1,
+    "base": "0.76.52",
+    "revision": 33,
+    "version": "0.76.85",
+    "url": "https://raw.githubusercontent.com/leesh603/head-on-test-preview/android-patches/0.76.52/headon-0.76.85-0.76.52-r33.pck",
+    "bytes": 524435668,
+    "sha256": "ef345047215fd319c79ec47b5d59115cfb98c5dd4d4a1910e91df1163b261b55",
+    "multipart_capable": true,
+    "part_bytes": 8388608
+  }
+}
